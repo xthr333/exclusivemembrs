@@ -24,16 +24,16 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .375rem;
   padding: .375rem;
-  border: 1px solid #494951;
+  border: 1px solid var(--platform-border);
   background: #101013;
-  border-radius: 8px;
+  border-radius: var(--platform-radius);
   margin-block-end: .75rem;
 }
 
 .account-entry-nav a {
   display: grid;
   place-items: center;
-  min-height: 44px;
+  min-height: var(--platform-control);
   padding: .375rem;
   border-radius: 4px;
   color: #e3e3ea;
@@ -47,7 +47,7 @@
 }
 
 .account-entry-nav a[aria-current] {
-  background: linear-gradient(135deg, #f2f2f6, #c6c6d1);
+  background: var(--platform-silver);
   color: #121217;
 }
 
@@ -55,8 +55,8 @@
 .account-claim {
   padding: clamp(1rem, 4vw, 1.75rem);
   border: 1px solid #474750;
-  border-radius: 8px;
-  background: #141417;
+  border-radius: var(--platform-radius);
+  background: var(--platform-surface);
 }
 
 .account-entry-card h2,
@@ -146,7 +146,7 @@
 }
 
 .account-recovery summary {
-  min-height: 44px;
+  min-height: var(--platform-control);
   padding: .625rem 0;
   color: #f5f5fa;
   cursor: pointer;
@@ -164,5 +164,5 @@
 .account-claim a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--platform-control);
 }

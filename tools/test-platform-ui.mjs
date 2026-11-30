@@ -46,6 +46,20 @@ try {
     }
   }
 
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(origin + '/updates.html');
+  await page.getByRole('heading', { name: 'Announcements', level: 1 }).waitFor();
+  const updatesStatus = page.locator('#updates-status');
+  await updatesStatus.getByText('Showing saved announcements. Live updates are temporarily unavailable.').waitFor();
+  await page.locator('#updatesFeed').getByRole('heading', { name: 'BALLHOGS WIN DOUBLE IMPACT.' }).waitFor();
+  assert.equal(await page.locator('#updatesFeed').getAttribute('aria-busy'), 'false');
+  const unavailableSnapshot = route => route.abort();
+  await page.route('**/updates.json', unavailableSnapshot);
+  await page.reload();
+  await updatesStatus.getByText('Announcements are temporarily unavailable. Try again in a moment.').waitFor();
+  assert.equal(await page.locator('#updatesFeed article').count(), 0);
+  await page.unroute('**/updates.json', unavailableSnapshot);
+
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto(origin + '/');
   await page.keyboard.press('Tab');
@@ -276,6 +290,8 @@ try {
   await fallback.goto(origin + '/artists.html');
   assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
   assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
+  await fallback.goto(origin + '/updates.html');
+  await fallback.getByText('Enable JavaScript to view recent announcements.', { exact: false }).waitFor();
   const missing = await fallback.goto(origin + '/missing/nested/page');
   assert.equal(missing.status(), 404);
   const fallbackNav = fallback.getByRole('navigation', { name: 'Main navigation' });
@@ -389,7 +405,7 @@ try {
     await page.getByRole('button', { name: 'Follow', exact: true }).waitFor();
     console.log('PASS: Chromium signup, recovery-code display, secure session, profile edit, reload, logout, recovery, directory filtering, follow and unfollow with local data.');
   }
-  console.log('PASS: ' + pages.length * widthsToTest.length + ' Chromium layout checks, keyboard/back navigation, reduced motion, legacy subpath, and offline/no-script fallbacks.');
+  console.log('PASS: ' + pages.length * widthsToTest.length + ' Chromium layout checks, keyboard/back navigation, reduced motion, legacy subpath, announcements feedback, and offline/no-script fallbacks.');
 } finally {
   await browser.close();
 }

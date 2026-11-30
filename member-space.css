@@ -13,25 +13,25 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .25rem;
   padding: .25rem;
-  border: 1px solid #494951;
-  border-radius: 6px;
+  border: 1px solid var(--platform-border);
+  border-radius: var(--platform-radius);
   background: #111116;
 }
 .member-space .member-primary a {
   display: flex;
-  min-height: 44px;
+  min-height: var(--platform-control);
   align-items: center;
   justify-content: center;
   margin: 0;
   text-align: center;
 }
 .member-space .member-primary a[aria-current] {
-  background: linear-gradient(135deg, #f1f1f6, #bdbdc8);
+  background: var(--platform-silver);
   color: #15151a;
 }
 .member-tools { margin: .55rem 0 1rem; }
 .member-tools summary, .member-disclosure summary {
-  min-height: 44px;
+  min-height: var(--platform-control);
   padding: .65rem 0;
   cursor: pointer;
   font-weight: 700;
@@ -40,7 +40,7 @@
 .member-overview, .member-activity, .member-disclosure {
   padding: clamp(.9rem, 3vw, 1.4rem);
   border: 1px solid #41414a;
-  border-radius: 6px;
+  border-radius: var(--platform-radius);
   background: #16161b;
 }
 .member-overview h2, .member-activity h2 {
@@ -84,7 +84,7 @@
 .member-disclosure { padding-block: .25rem; }
 
 .member-editor { width: min(100%, 46rem); }
-.member-editor .platform-card { padding: clamp(1rem, 3vw, 1.5rem); border-radius: 6px; }
+.member-editor .platform-card { padding: clamp(1rem, 3vw, 1.5rem); border-radius: var(--platform-radius); }
 .member-editor-header {
   display: flex;
   justify-content: space-between;
