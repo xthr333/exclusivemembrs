@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.EXM_PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ executablePath: process.env.EXM_CHROMIUM || undefined });
+const origin = 'https://account.exm.test';
+const dist = resolve(import.meta.dirname, '../dist');
+const inbox = 'rehearsal@example.test';
+
+async function openAccount({ query = '', rehearsal = false, mode = 'members' } = {}) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+  const calls = [];
+  let signedIn = false;
+  await page.route('**/*', route => {
+    const { origin: requestOrigin, pathname } = new URL(route.request().url());
+    if (requestOrigin !== origin) return route.abort();
+    if (pathname === '/api/exm-mode.js') {
+      return route.fulfill({ contentType: 'application/javascript', body:
+        'window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = false; window.EXMSignupRehearsal = ' + rehearsal + ';',
+      });
+    }
+    if (!pathname.startsWith('/api/')) {
+      const internal = pathname === '/account.html' || pathname === '/member-account.js';
+      return route.fulfill({ path: resolve(dist, internal ? '__exm' : '.', pathname.slice(1)) });
+    }
+
+    const action = pathname.split('/').at(-1);
+    const body = route.request().postDataJSON();
+    calls.push({ action, body });
+    const json = (status, data) => route.fulfill({ status, json: data });
+    if (action === 'session') return signedIn ? json(200, { profile: {
+      username: 'rehearsal', displayName: 'Rehearsal Member', bio: '', avatar: 'initials',
+      links: [], discoverable: false, creativeRoles: [],
+    } }) : json(401, {});
+    if (action === 'login' && body.email !== inbox) return json(401, { error: 'Email or password is incorrect.' });
+    if (action === 'login') {
+      signedIn = true;
+      return json(200, { recoveryCodes: ['local-test-recovery-code'] });
+    }
+    if (action === 'recover') return json(200, { reference: 'local-test-reference' });
+    if (action === 'signup') {
+      return body.email === inbox ? json(202, {}) : json(403, { error: 'Public signup is closed.' });
+    }
+    if (action === 'signup-verify') {
+      return body.code === '123456' ? json(200, { verified: true }) : json(401, { error: 'This signup code is invalid or expired.' });
+    }
+    if (action === 'signup-complete') return json(201, { message: 'Account created. Sign in to save your one-time recovery codes.' });
+    if (action === 'roster-credits') return json(200, { entries: [] });
+    return json(404, {});
+  });
+  await page.goto(origin + '/account.html' + query);
+  await page.getByRole('navigation', { name: 'Account options' }).waitFor();
+  return { page, calls };
+}
+
+try {
+  const { page, calls } = await openAccount({ rehearsal: true });
+  const options = page.getByRole('navigation', { name: 'Account options' });
+  assert.equal(await options.getByRole('link', { name: 'Sign In', exact: true }).getAttribute('aria-current'), 'true');
+  assert.equal(await page.locator('#member-login').isVisible(), true);
+  assert.equal(await page.locator('#member-recover').isVisible(), false);
+  assert.equal(await page.getByRole('link', { name: 'DM @exclusivemembrs to request a claim' }).getAttribute('href'),
+    'https://www.instagram.com/exclusivemembrs/');
+  await page.getByRole('link', { name: 'Sign up', exact: true }).click();
+  await page.getByText('Public registration is coming soon.').waitFor();
+  assert.equal(await page.locator('#public-signup-start').isVisible(), false);
+  assert.equal(await options.getByRole('link', { name: 'Create Account' }).getAttribute('aria-current'), 'true');
+  assert.equal(await page.locator('#create-account-title').evaluate(heading => heading === document.activeElement), true);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  assert.deepEqual(calls.map(call => call.action), ['session']);
+  await page.getByRole('region', { name: 'Create account' }).getByRole('link', { name: 'Sign in' }).click();
+  await page.locator('#login-email').fill('visitor@example.test');
+  await page.locator('#login-password').fill('A local test password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByText('Email or password is incorrect.').waitFor();
+  await page.getByText('Need help signing in?', { exact: true }).press('Enter');
+  await page.getByRole('link', { name: 'Contact EXM support' }).waitFor();
+  await page.locator('#recovery-username').fill('account-test');
+  await page.locator('#recovery-code').fill('r'.repeat(32));
+  await page.getByRole('button', { name: 'Create support reference' }).click();
+  await page.getByText('local-test-reference', { exact: true }).waitFor();
+  await page.close();
+
+  const off = await openAccount({ query: '?signup=rehearsal#create-account' });
+  await off.page.getByText('Public registration is coming soon.').waitFor();
+  assert.equal(await off.page.locator('#public-signup-start').isVisible(), false);
+  assert.deepEqual(off.calls.map(call => call.action), ['session']);
+  await off.page.close();
+
+  const events = await openAccount({ mode: 'events' });
+  await events.page.getByText('Need help signing in?', { exact: true }).click();
+  await events.page.getByRole('link', { name: 'Contact EXM support' }).waitFor();
+  assert.equal(await events.page.locator('#member-recover').isVisible(), false);
+  await events.page.close();
+
+  const privateSignup = await openAccount({ query: '?signup=rehearsal&next=inventory', rehearsal: true });
+  const privatePage = privateSignup.page;
+  const start = privatePage.locator('#public-signup-start');
+  async function requestCode(email) {
+    await start.getByLabel('Date of birth').fill('2000-06-15');
+    await start.getByLabel('Email', { exact: true }).fill(email);
+    await start.getByRole('checkbox').check();
+    await start.getByRole('button', { name: 'Send verification code' }).click();
+  }
+  await requestCode('visitor@example.test');
+  await privatePage.getByText('Check that you used the email authorized for this rehearsal.', { exact: false }).waitFor();
+  await requestCode(inbox);
+  await privatePage.getByRole('heading', { name: 'Enter your verification code' }).waitFor();
+  await privatePage.getByRole('link', { name: 'Sign In', exact: true }).first().click();
+  await privatePage.getByRole('link', { name: 'Sign up', exact: true }).click();
+  const otp = privatePage.getByLabel('Verification code', { exact: true });
+  await otp.fill('654321');
+  const verify = privatePage.getByRole('button', { name: 'Verify code' });
+  await verify.click();
+  await privatePage.getByText('This signup code is invalid or expired.').waitFor();
+  await otp.fill('123456');
+  await verify.click();
+  await privatePage.getByRole('heading', { name: 'Finish your account' }).waitFor();
+  await privatePage.getByLabel('Unique username').fill('rehearsal');
+  await privatePage.getByLabel('Display or stage name').fill('Rehearsal Member');
+  await privatePage.getByLabel('New password', { exact: true }).fill('A local test password');
+  await privatePage.getByLabel('Confirm new password', { exact: true }).fill('A local test password');
+  await privatePage.getByRole('button', { name: 'Finish creating account' }).click();
+  await privatePage.getByText('Account created. Sign in to save your one-time recovery codes.').waitFor();
+  assert.equal(await privatePage.locator('#login-email').inputValue(), inbox);
+  assert.equal(await privatePage.locator('#login-password').evaluate(input => input === document.activeElement), true);
+  assert.deepEqual(privateSignup.calls.filter(call => call.action === 'signup-verify').at(-1).body, { email: inbox, code: '123456' });
+  assert.equal(new URL(privatePage.url()).searchParams.get('next'), 'inventory');
+  await privatePage.locator('#login-password').fill('A local test password');
+  await privatePage.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await privatePage.getByRole('heading', { name: 'Save your recovery codes' }).waitFor();
+  assert.equal(await privatePage.getByRole('link', { name: 'Continue to Inventory' }).getAttribute('href'), 'member-hub.html#inventory');
+  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal verification and inventory handoff.');
+} finally {
+  await browser.close();
+}
