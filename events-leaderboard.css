@@ -13,7 +13,7 @@
 .events-nav a, .events-minor {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--platform-control);
   color: #cccbd2;
   font-size: .875rem;
   font-weight: 700;
@@ -48,12 +48,12 @@
 .events-tabs {
   padding: 3px;
   gap: 3px;
-  border: 1px solid #51515a;
-  border-radius: 6px;
-  background: #141418;
+  border: 1px solid var(--platform-control-border);
+  border-radius: var(--platform-radius);
+  background: var(--platform-panel);
 }
 .events-tabs button, .events-filters select {
-  min-height: 44px;
+  min-height: var(--platform-control);
   color: #f1f1f5;
   font: 700 .875rem/1.1 var(--sans, sans-serif);
 }
@@ -65,22 +65,22 @@
   cursor: pointer;
 }
 .events-tabs button[aria-selected="true"] {
-  background: linear-gradient(135deg, #f3f3f7, #b8bac5);
-  color: #15151a;
+  background: var(--platform-silver);
+  color: var(--platform-ink);
 }
 .events-period span { color: #cbcad2; font-size: .78rem; }
 .events-filters select {
   max-width: 100%;
   padding-inline: 8px;
-  border: 1px solid #606069;
+  border: 1px solid var(--platform-control-border);
   border-radius: 4px;
-  background: #141418;
+  background: var(--platform-panel);
   color-scheme: dark;
 }
 .events-explainer, .events-empty { background: #131318; border: 1px solid #34343e; }
 .events-explainer { margin-top: 10px; }
 .events-explainer summary, .events-bracket summary {
-  min-height: 44px;
+  min-height: var(--platform-control);
   padding: 11px 13px;
   font-weight: 700;
   cursor: pointer;
@@ -145,7 +145,7 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  min-height: 44px;
+  min-height: var(--platform-control);
   color: #f5f5f8;
   text-decoration: none;
 }
@@ -215,7 +215,7 @@
 .events-interest h3 { font-size: 1rem; }
 .events-interest p { max-width: 66ch; color: #d1c9cf; }
 #event-board .platform-grid { grid-template-columns: 1fr; }
-#event-board summary { min-height: 44px; display: list-item; padding: 9px 0; cursor: pointer; }
+#event-board summary { min-height: var(--platform-control); display: list-item; padding: 9px 0; cursor: pointer; }
 
 .events-shell [hidden] { display: none; }
 .legacy-player-hero { display:flex; align-items:center; gap:1rem; padding:1rem 0; }

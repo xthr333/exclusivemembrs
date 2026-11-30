@@ -18,7 +18,7 @@
 }
 .directory-heading a, .directory-claim a, .directory-history {
   display: inline-flex;
-  min-height: 44px;
+  min-height: var(--platform-control);
   align-items: center;
 }
 .directory-filters {
@@ -41,7 +41,7 @@
   padding: .55rem .7rem;
   border: 1px solid #61616e;
   border-radius: 5px;
-  background: #15151a;
+  background: var(--platform-panel);
   color: #f2f2f6;
   color-scheme: dark;
   font: inherit;
@@ -62,8 +62,8 @@
   gap: .8rem;
   padding: .9rem;
   border: 1px solid #383841;
-  border-radius: 6px;
-  background: #141419;
+  border-radius: var(--platform-radius);
+  background: var(--platform-surface);
 }
 .directory-card.is-official {
   border-inline-start: 2px solid #a7a7b4;
@@ -73,7 +73,7 @@
 .directory-identity h2 { margin: 0; font: 750 1rem/1.25 var(--sans, sans-serif); }
 .directory-profile {
   display: flex;
-  min-height: 44px;
+  min-height: var(--platform-control);
   align-items: center;
   color: #fff;
   overflow-wrap: anywhere;

@@ -309,6 +309,7 @@
         block.disabled = false;
       }
     });
+    status.textContent = 'Loading profile…';
     load().catch(() => { status.textContent = 'Member profiles are temporarily unavailable.'; });
   }
 })();
