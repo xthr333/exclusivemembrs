@@ -180,6 +180,58 @@ try {
   await linkedStandings.close();
 
   if (pages.includes('member.html')) {
+    const directory = await context.newPage();
+    await directory.addInitScript(() => { window.EXMHostedMode = 'members'; });
+    const official = { username: 'verified-mayo', displayName: 'Verified Mayo', creativeRoles: ['artist'], avatar: 'custom' };
+    const community = { username: 'fixture-film', displayName: 'Mayo_', creativeRoles: ['filmmaker'], avatar: 'initials' };
+    const requestedProfiles = [];
+    await directory.route('**/api/members/roster-credits', route => route.fulfill({ json: { entries: [
+      { handle: 'ybdd', linked: true, founder: true },
+      { handle: 'mayo_', linked: true, publicUsername: official.username, titles: [{ season: 3 }] },
+    ] } }));
+    await directory.route('**/api/members/public-profile?**', route => {
+      const username = new URL(route.request().url()).searchParams.get('username');
+      requestedProfiles.push(username);
+      return route.fulfill({ json: { profile: username === official.username ? official : null } });
+    });
+    await directory.route('**/api/members/avatar?username=verified-mayo',
+      route => route.fulfill({ path: resolve(root, 'assets/brand/exm-logo.webp') }));
+    await directory.route('**/api/members/directory?**', route => {
+      const { searchParams } = new URL(route.request().url());
+      const role = searchParams.get('role');
+      const query = searchParams.get('q').toLowerCase();
+      const profiles = [official, community].filter(profile =>
+        (!role || profile.creativeRoles.includes(role)) &&
+        (profile.username.includes(query) || profile.displayName.toLowerCase().includes(query)));
+      return route.fulfill({ json: { profiles, nextAfter: null } });
+    });
+    await directory.goto(origin + '/artists.html#members');
+    const cards = directory.locator('#directory-results');
+    const linked = cards.locator('[data-roster-card="mayo_"]');
+    const publicMember = cards.getByRole('link', { name: 'Mayo_', exact: true });
+    await linked.getByRole('link', { name: 'Verified Mayo', exact: true }).waitFor();
+    await publicMember.waitFor();
+    assert.equal(await cards.locator('a[href="member.html?username=verified-mayo"]').count(), 1);
+    assert.deepEqual(requestedProfiles, ['verified-mayo']);
+    assert.equal(await linked.locator('img').getAttribute('src'), '/api/members/avatar?username=verified-mayo');
+    assert.equal(await linked.getByRole('link', { name: 'SongWars standings' }).getAttribute('href'), 'events.html#leaderboard');
+    assert.equal(await cards.locator('[data-roster-card="ybdd"] .directory-profile').getAttribute('href'), 'ybdd.html');
+    const communityCard = cards.locator('li').filter({ has: directory.getByRole('link', { name: 'Mayo_', exact: true }) });
+    assert.equal(await communityCard.getByText('Community member').count(), 1);
+    assert.equal(await communityCard.getByText(/Verified account|SongWars Champion/).count(), 0);
+    const filter = directory.getByLabel('Creative role');
+    await filter.selectOption('official');
+    await publicMember.waitFor({ state: 'hidden' });
+    assert.equal(await cards.locator('li').count(), 11);
+    await filter.selectOption('filmmaker');
+    await publicMember.waitFor();
+    assert.equal(await cards.locator('li').count(), 1);
+    const claim = directory.getByRole('link', { name: 'Claim your EXM profile' });
+    assert.equal(await claim.getAttribute('href'), 'https://www.instagram.com/exclusivemembrs/');
+    await directory.close();
+  }
+
+  if (pages.includes('member.html')) {
     const profile = await context.newPage();
     await profile.setViewportSize({ width: 320, height: 640 });
     const longName = 'LocalArtist'.repeat(5);
@@ -221,6 +273,9 @@ try {
   });
   await noScript.route('**/*', serve);
   const fallback = await noScript.newPage();
+  await fallback.goto(origin + '/artists.html');
+  assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
+  assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
   const missing = await fallback.goto(origin + '/missing/nested/page');
   assert.equal(missing.status(), 404);
   const fallbackNav = fallback.getByRole('navigation', { name: 'Main navigation' });

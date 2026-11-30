@@ -61,7 +61,7 @@ assert.throws(() => renderEventCalendar([{ ...event, links: { tickets: 'javascri
 assert.match(readFileSync(resolve(out, 'hall-of-fame.html'), 'utf8'), /BitchYouNotAYop/);
 const hall = readFileSync(resolve(out, 'hall-of-fame.html'), 'utf8');
 const roster = readFileSync(resolve(out, 'artists.html'), 'utf8');
-assert.match(roster, /href="https:\/\/www\.instagram\.com\/exclusivemembrs\/">Need help claiming your artist profile\?/);
+assert.match(roster, /href="https:\/\/www\.instagram\.com\/exclusivemembrs\/">Claim your EXM profile/);
 assert.equal([...roster.matchAll(/data-roster-status="([^"]+)"/g)].length, 11);
 assert.match(roster, /data-roster-status="ybdd">Verified account/);
 for (const handle of ['03wayne', 'oxxx', '1ilriskk', 'mayo_', 'bitchyounotayop']) {
