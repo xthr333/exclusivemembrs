@@ -1,6 +1,6 @@
 const views = [
   { id: 'upcoming', title: 'Upcoming', empty: 'There are no upcoming events on the calendar.', actions: ['interest', 'registration', 'rsvp', 'tickets'] },
-  { id: 'live', title: 'Live', empty: 'Nothing is live right now.', actions: ['stream', 'rsvp', 'tickets'] },
+  { id: 'live', title: 'Live', empty: 'No live events are listed.', actions: ['stream', 'rsvp', 'tickets'] },
   { id: 'past', title: 'Past', empty: 'Event recaps will appear here.', actions: ['replay', 'recap'] },
 ];
 const labels = new Map(Object.entries({
@@ -53,8 +53,8 @@ function card(event, actions) {
     '<li><a class="text-link" href="' + escape(event.links[kind]) + '">' +
     (kind === 'interest' && event.links[kind].startsWith('#') ? 'Interest details' : labels.get(kind)) + '</a></li>');
   const time = event.date ? '<p><time datetime="' + event.date + '">' + dateFormat.format(new Date(event.date)) + '</time></p>' : '';
-  return '<article class="card" id="calendar-event-' + event.id + '">\n' +
-    '<h4>' + escape(event.title) + '</h4>\n' + time + '\n<p>' + escape(event.summary) + '</p>\n' +
+  return '<article class="events-result calendar-card" id="calendar-event-' + event.id + '">\n' +
+    '<h3>' + escape(event.title) + '</h3>\n' + (time ? time + '\n' : '') + '<p>' + escape(event.summary) + '</p>\n' +
     (links.length ? '<ul class="calendar-links">' + links.join('') + '</ul>\n' : '') + '</article>';
 }
 
@@ -63,13 +63,14 @@ export function renderEventCalendar(events) {
   const nav = views.map(view => '<a class="text-link" href="#calendar-' + view.id + '">' + view.title + '</a>');
   const sections = views.map(view => {
     const entries = events.filter(event => event.status === view.id);
-    const content = entries.length ? '<div class="rules-grid">\n' + entries.map(event => card(event, view.actions)).join('\n') + '\n</div>' :
-      '<p class="section-copy">' + view.empty + '</p>';
-    return '<section class="calendar-group" aria-labelledby="calendar-' + view.id + '">\n' +
-      '<h3 id="calendar-' + view.id + '">' + view.title + '</h3>\n' + content + '\n</section>';
+    const content = entries.length ? '<div class="events-result-list">\n' + entries.map(event => card(event, view.actions)).join('\n') + '\n</div>' :
+      '<p class="events-empty" data-calendar-empty>' + view.empty + '</p>';
+    return '<section class="calendar-group" data-calendar-group="' + view.id + '" aria-labelledby="calendar-' + view.id + '">\n' +
+      '<h2 id="calendar-' + view.id + '">' + view.title + '</h2>\n' + content +
+      '\n<div class="event-calendar-list"></div>\n</section>';
   });
-  return '<section class="section event-calendar" aria-labelledby="event-calendar-heading">\n' +
-    '<h2 class="section-title" id="event-calendar-heading">EXM event calendar</h2>\n' +
-    '<nav class="buttons" aria-label="Calendar views">' + nav.join('') + '</nav>\n' +
+  return '<section id="calendar" class="event-calendar" aria-label="EXM event calendar">\n' +
+    '<nav class="calendar-nav" aria-label="Calendar sections">' + nav.join('') + '</nav>\n' +
+    '<p class="platform-status" id="event-calendar-status" role="status"></p>\n' +
     sections.join('\n') + '\n</section>';
 }

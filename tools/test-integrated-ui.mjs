@@ -165,7 +165,7 @@ try {
   await editorial.getByText('Editorial preview is up to date.').waitFor();
   await guest.reload();
   await guest.locator('#preview-featured-creator').getByRole('link', { name: 'Vantiva' }).waitFor();
-  await guest.goto(base + '/events#results');
+  await guest.goto(base + '/events#calendar');
   await guest.locator('#preview-featured-event').getByRole('heading', { name: eventName, exact: true }).waitFor();
   await guest.getByRole('link', { name: 'SongWars IV interest' }).waitFor();
   await editorial.getByLabel('Featured campaign').selectOption('');
@@ -175,8 +175,8 @@ try {
   await publishHomepage.click();
   await editorial.getByText('Editorial preview is up to date.').waitFor();
 
-  await guest.goto(base + '/events#results');
-  await guest.locator('#event-board summary').filter({ hasText: eventName }).click();
+  await guest.goto(base + '/events#calendar');
+  await guest.locator('#calendar summary').filter({ hasText: eventName }).click();
   const publicEvent = card(guest, eventName);
   await publicEvent.getByLabel('Test display name').fill('TEST · Browser guest ' + run);
   await publicEvent.getByLabel('Synthetic contact ending in .test').fill('browser-' + run + '@example.test');

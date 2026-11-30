@@ -9,7 +9,7 @@
   }
 
   function featureEvent(campaign) {
-    const calendar = document.getElementById('event-calendar-heading');
+    const calendar = document.getElementById('calendar');
     if (!calendar || !campaign || !eventIds.test(campaign.id)) return;
     const card = el('aside');
     card.className = 'section platform-section';
@@ -18,7 +18,7 @@
     link.href = '#event-' + campaign.id;
     card.append(el('p', 'Featured in this preview'), el('h2', campaign.name),
       el('p', campaign.description), link);
-    calendar.closest('section').before(card);
+    calendar.prepend(card);
   }
 
   function featureCreator(creator) {

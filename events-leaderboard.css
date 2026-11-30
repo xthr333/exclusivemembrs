@@ -229,3 +229,21 @@
 @media (prefers-contrast: more) {
   .events-rank, .events-rank td, .events-rank th, .events-tabs { border-color: #aaa; }
 }
+
+.calendar-nav, .calendar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  list-style: none;
+}
+.calendar-nav a, .calendar-links a, .event-calendar-list summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.event-calendar-list summary { display: list-item; padding-block: .55rem; cursor: pointer; }
+.calendar-group { margin-block: 1rem 1.5rem; }
+.calendar-group h2 { margin-bottom: .4rem; font-size: clamp(1.45rem, 4vw, 2rem); }
+.calendar-group .events-result { border-radius: var(--platform-radius); }
+.event-calendar-list:not(:empty) { display: grid; gap: .5rem; margin-block-start: .5rem; }
+.event-calendar-list .platform-card { margin-block-start: .5rem; }

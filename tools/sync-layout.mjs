@@ -1,5 +1,6 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import './songwars-public.mjs';
+import { renderEventCalendar } from './event-calendar.mjs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -30,6 +31,14 @@ for (const file of (await readdir(root)).filter(file => file.endsWith('.html')))
     if (matches.length !== 1) throw new Error(file + ': expected one ' + name + ' component');
     const html = render(name, file);
     page = page.replace(range, () => [start, html, end].join('\n'));
+  }
+  if (file === 'events.html') {
+    const events = JSON.parse(await readFile(resolve(root, 'content/events.json'), 'utf8'));
+    const start = '<!-- exm:event-calendar -->';
+    const end = '<!-- /exm:event-calendar -->';
+    const calendar = new RegExp(start + '[\\s\\S]*?' + end, 'g');
+    if ([...page.matchAll(calendar)].length !== 1) throw new Error(file + ': expected one event calendar');
+    page = page.replace(calendar, () => [start, renderEventCalendar(events), end].join('\n'));
   }
   if (page === original) continue;
   if (check) throw new Error(file + ': generated markup is stale. Run npm run sync-layout.');

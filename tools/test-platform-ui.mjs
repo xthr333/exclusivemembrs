@@ -160,6 +160,49 @@ try {
   await page.goto(origin + '/index.html#songwars');
   await page.waitForURL(origin + '/events.html#featured-event');
 
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(origin + '/events.html');
+  const calendarLink = page.getByRole('link', { name: 'EXM events', exact: true });
+  await calendarLink.click();
+  await page.getByRole('heading', { name: 'EXM events', level: 1 }).waitFor();
+  assert.equal(await calendarLink.getAttribute('aria-current'), 'location');
+  assert.equal(await page.locator('#leaderboard').isVisible(), false);
+  const calendar = page.locator('#calendar');
+  assert.equal(await calendar.getByRole('link', { name: 'Express interest' }).getAttribute('href'),
+    'https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await calendar.getByRole('link', { name: 'Read recap' }).click();
+  await page.getByRole('heading', { name: 'Results', exact: true, level: 1 }).waitFor();
+  await page.goBack();
+  await page.getByRole('heading', { name: 'EXM events', level: 1 }).waitFor();
+  await page.route('**/songwars-legacy.json', route => route.abort());
+  await page.goto(origin + '/events.html#calendar-live');
+  await calendar.getByRole('heading', { name: 'Live', exact: true }).waitFor();
+  await calendar.getByText('No live events are listed.', { exact: true }).waitFor();
+  await page.unroute('**/songwars-legacy.json');
+
+  if (process.env.EXM_BUILD_PROFILE !== 'public') {
+    const eventID = 'f588fed2-2af3-41fc-9d3d-79751f0dcd99';
+    const eventPayload = [
+      { id: eventID, name: 'Fixture community stream', status: 'live', stream: 'https://example.test/live' },
+      { id: 'scheduled-fixture', name: 'Fixture meetup', status: 'scheduled', rsvp: 'https://example.test/rsvp' },
+      { id: 'completed-fixture', name: 'Fixture game night', status: 'completed', replay: 'https://example.test/replay' },
+      { id: 'draft-fixture', name: 'Fixture draft', status: 'draft' },
+    ];
+    await page.route('**/api/platform/events', route => route.fulfill({ json: { items: eventPayload } }));
+    await page.goto(origin + '/events.html?calendar-fixture=1#event-' + eventID);
+    const live = calendar.locator('[data-calendar-group="live"]');
+    await live.getByRole('link', { name: 'Watch live', exact: false }).waitFor();
+    assert.equal(await live.locator('details').getAttribute('open'), '', 'Native event deep links open the details.');
+    assert.equal(await live.locator('[data-calendar-empty]').isVisible(), false);
+    await calendar.locator('[data-calendar-group="upcoming"]').getByText('Fixture meetup', { exact: false }).first().waitFor();
+    await calendar.locator('[data-calendar-group="past"]').getByText('Fixture game night', { exact: false }).first().waitFor();
+    assert.equal(await calendar.getByText('Fixture draft', { exact: false }).count(), 0);
+    await page.unroute('**/api/platform/events');
+    await page.goto(origin + '/events.html#calendar');
+    await page.locator('#event-calendar-status').getByText('Showing saved events.', { exact: false }).waitFor();
+  }
+
   const linkedStandings = await context.newPage();
   await linkedStandings.addInitScript(() => { window.EXMHostedMode = 'members'; });
   await linkedStandings.route('**/api/members/roster-credits', route => route.fulfill({ json: { entries: [
@@ -290,6 +333,8 @@ try {
   await fallback.goto(origin + '/artists.html');
   assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
   assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
+  await fallback.goto(origin + '/events.html#calendar');
+  await fallback.locator('#calendar').getByRole('link', { name: 'Express interest' }).waitFor();
   await fallback.goto(origin + '/updates.html');
   const noScriptUpdates = fallback.locator('noscript .system-message');
   assert.equal(await noScriptUpdates.isVisible(), true);
@@ -407,7 +452,7 @@ try {
     await page.getByRole('button', { name: 'Follow', exact: true }).waitFor();
     console.log('PASS: Chromium signup, recovery-code display, secure session, profile edit, reload, logout, recovery, directory filtering, follow and unfollow with local data.');
   }
-  console.log('PASS: ' + pages.length * widthsToTest.length + ' Chromium layout checks, keyboard/back navigation, reduced motion, legacy subpath, announcements feedback, and offline/no-script fallbacks.');
+  console.log('PASS: ' + pages.length * widthsToTest.length + ' Chromium layout checks, keyboard/back navigation, reduced motion, legacy subpath, event calendar, announcements feedback, and offline/no-script fallbacks.');
 } finally {
   await browser.close();
 }

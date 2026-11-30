@@ -139,10 +139,10 @@ function leaderboard(target, data) {
 
 const roundIds = { Opening: 'bracket', Quarterfinal: 'round-quarters', Semifinal: 'round-semis', Final: 'round-final' };
 const resultLinks = new Map([
-  ['songwars-history', 'results'], ['calendar-past', 'results'], ['calendar-live', 'event-board'],
+  ['songwars-history', 'results'], ['event-board', 'calendar'],
   ['legacy-bracket', 'bracket'], ['legacy-participants', 'bracket'], ['legacy-judging', 'results'],
   ['calendar-event-songwars-iii', 'double-impact'],
-  ['calendar-upcoming', 'featured-event'], ['calendar-event-songwars-iv', 'featured-event'],
+  ['calendar-event-songwars-iv', 'featured-event'],
 ]);
 
 const publishedScore = match => match.outOf == null ? null : match.score + '–' + match.opponentScore + ' / ' + match.outOf;
@@ -185,25 +185,28 @@ function renderResults(target, data) {
   }
 }
 
-function events(target, data) {
-  leaderboard(target, data);
-  renderResults(target.querySelector('#recent-results'), data);
+function eventNavigation(target) {
   const standings = target.querySelector('#leaderboard');
   const results = target.querySelector('#results');
-  const [standingsLink, resultsLink] = target.querySelectorAll('.events-nav a');
+  const calendar = target.querySelector('#calendar');
+  const tabs = target.querySelectorAll('.events-nav a[href^="#"]');
   function selectView() {
     const hash = location.hash.slice(1);
     const anchor = resultLinks.get(hash) || hash;
-    const isResults = Boolean(anchor && anchor !== 'leaderboard' && anchor !== 'featured-event' && anchor !== 'main');
-    standings.hidden = isResults;
-    results.hidden = !isResults;
-    target.querySelector('#events-title').textContent = isResults ? 'Results' : 'Leaderboard';
-    target.querySelector('#events-filters').hidden = isResults;
-    standingsLink.toggleAttribute('aria-current', !isResults);
-    resultsLink.toggleAttribute('aria-current', isResults);
-    (isResults ? resultsLink : standingsLink).setAttribute('aria-current', 'location');
-    if (Object.values(roundIds).includes(anchor)) target.querySelector('.events-bracket').open = true;
-    if (anchor && anchor !== 'leaderboard' && anchor !== 'results') {
+    const isCalendar = anchor === 'calendar' || /^(?:calendar-|event-)/.test(anchor);
+    const isStandings = !anchor || ['leaderboard', 'featured-event', 'main'].includes(anchor);
+    const view = isCalendar ? 'calendar' : isStandings ? 'leaderboard' : 'results';
+    for (const panel of [standings, results, calendar]) panel.hidden = panel.id !== view;
+    target.querySelector('#events-title').textContent = isCalendar ? 'EXM events' : isStandings ? 'Leaderboard' : 'Results';
+    target.querySelector('#events-eyebrow').hidden = isCalendar;
+    target.querySelector('#events-filters').hidden = !isStandings;
+    for (const tab of tabs) {
+      if (tab.hash === '#' + view) tab.setAttribute('aria-current', 'location');
+      else tab.removeAttribute('aria-current');
+    }
+    const bracket = target.querySelector('.events-bracket');
+    if (bracket && Object.values(roundIds).includes(anchor)) bracket.open = true;
+    if (anchor && !['leaderboard', 'results', 'calendar'].includes(anchor)) {
       const destination = document.getElementById(anchor);
       if (destination instanceof HTMLDetailsElement) destination.open = true;
       destination?.scrollIntoView();
@@ -211,6 +214,7 @@ function events(target, data) {
   }
   window.addEventListener('hashchange', selectView);
   selectView();
+  return selectView;
 }
 
 function profile(target, data, artist) {
@@ -288,6 +292,8 @@ function profile(target, data, artist) {
 }
 
 const views = [...document.querySelectorAll('[data-legacy-view]')];
+const eventsPage = views.find(target => target.dataset.legacyView === 'events');
+const selectEventView = eventsPage ? eventNavigation(eventsPage) : null;
 const params = new URLSearchParams(location.search);
 const archive = views.find(target => target.dataset.legacyView === 'archive');
 if (archive && !params.get('artist')) location.replace('events.html' + (location.hash || '#results'));
@@ -304,7 +310,9 @@ if (views.length && !(archive && !params.get('artist'))) {
     const data = await response.json();
     for (const target of views) {
       if (target.dataset.legacyView === 'events') {
-        events(target, data);
+        leaderboard(target, data);
+        renderResults(target.querySelector('#recent-results'), data);
+        selectEventView();
         continue;
       }
       if (target.closest('#public-profile')) {

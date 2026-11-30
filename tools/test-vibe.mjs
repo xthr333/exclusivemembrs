@@ -84,7 +84,8 @@ assert.equal(campaign.status, 'Interest open');
 assert.ok(eventPage.includes("<title>EXM Events · SongWars Competition Leaderboard"));
 assert.ok(eventPage.includes('first-time SongWars judges'));
 assert.ok(eventPage.includes('Winner gets a prize.'));
-assert.equal(eventPage.split(campaign.actionUrl).length, 2);
+assert.equal(eventPage.split(campaign.actionUrl).length, 3); // Featured action and calendar entry share the authoritative intake.
+assert.ok(eventPage.includes('id="calendar"'));
 assert.ok(eventPage.includes('does not reserve a bracket spot'));
 assert.ok(eventPage.includes('Audience votes do not affect the outcome.'));
 assert.ok(eventPage.includes('Moderators and spectators'));
