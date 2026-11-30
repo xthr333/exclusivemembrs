@@ -45,7 +45,7 @@ for(const [fg,bg] of [['c2c7d8','1a1d29'],['c1c6d8','08090d'],['c0c9e3','11131b'
 console.log('PASS: safe update links; retired notice filtering and deduplication; 10 real product galleries / 33 local images; no unauthorized Philadelphia positioning; core copy contrast >= 4.5:1.');
 const profiles=['ybdd','1ilriskk','luciifrmla','mayo','youngcj2x','03wayne','ydm-ski','bitchyounotayop','1chrxllo','vantiva'];
 const directory=fs.readFileSync(path.join(root,'artists.html'),'utf8');
-assert.equal((directory.match(/class="membr-row /g)||[]).length,11);
+assert.equal((directory.match(/data-roster-card="/g)||[]).length,11);
 for(const slug of profiles){
  const profile=fs.readFileSync(path.join(root,`${slug}.html`),'utf8');
  assert.ok(directory.includes(`href="${slug}.html"`));

@@ -3,11 +3,12 @@
   const rolesText = roles => roles.map(role => role[0].toUpperCase() + role.slice(1)).join(' · ');
   const api = path => '/api/members/' + path;
 
-  function renderAvatar(avatar, profile) {
+  function renderAvatar(avatar, profile, lazy = false) {
     if (profile.avatar === 'custom') {
       const photo = document.createElement('img');
       photo.src = api('avatar?username=' + encodeURIComponent(profile.username));
       photo.className = 'member-photo';
+      if (lazy) photo.loading = 'lazy';
       photo.width = photo.height = 96;
       photo.alt = '';
       photo.addEventListener('error', () => { avatar.textContent = profile.username.slice(0, 2).toUpperCase(); }, { once: true });
@@ -26,63 +27,151 @@
 
   const filters = byId('directory-filters');
   if (filters) {
-    if (window.EXMPublicSignup) byId('member-directory-account').textContent = 'Sign in or create an account';
     const status = byId('directory-status');
     const results = byId('directory-results');
     const more = byId('directory-more');
     const search = filters.querySelector('button');
-    let params = new URLSearchParams();
+    const official = [...results.querySelectorAll('[data-roster-card]')];
+    const handles = new Set(official.map(card => card.dataset.rosterCard));
+    const creditsByUsername = new Map();
+    const officialProfiles = new Map();
+    const hosted = window.EXMHostedMode === 'members';
+    const preview = !window.EXMHostedMode && ['localhost', '127.0.0.1'].includes(location.hostname);
+    let roster;
+    let query = '';
+    let role = '';
     let after = '';
+    let requestNumber = 0;
 
-    async function load(append) {
-      status.textContent = 'Loading members…';
-      if (!append) {
-        results.replaceChildren();
-        more.hidden = true;
+    function make(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    async function read(path) {
+      const response = await fetch(api(path), { credentials: 'omit' });
+      if (!response.ok) throw new Error('Directory unavailable');
+      return response.json();
+    }
+
+    async function loadRoster() {
+      const { entries } = await read('roster-credits');
+      const byHandle = new Map((entries ?? []).map(entry => [entry.handle, entry]));
+      for (const entry of byHandle.values()) {
+        if (entry.linked && /^[a-z0-9][a-z0-9_-]{2,23}$/.test(entry.publicUsername ?? '')) {
+          creditsByUsername.set(entry.publicUsername, entry);
+        }
       }
+      await Promise.all(official.map(async card => {
+        const credit = byHandle.get(card.dataset.rosterCard);
+        if (!credit) return;
+        card.querySelector('[data-roster-status]').textContent = credit.linked ? 'Verified account' : 'Unclaimed';
+        const badges = card.querySelector('.directory-badges');
+        badges.replaceChildren(
+          ...(credit.founder ? [make('span', 'Founder', 'directory-badge')] : []),
+          ...(credit.titles?.length ? [make('span', 'SongWars Champion', 'directory-badge')] : []),
+        );
+        if (creditsByUsername.get(credit.publicUsername) !== credit) return;
+        try {
+          const { profile } = await read('public-profile?username=' + encodeURIComponent(credit.publicUsername));
+          if (profile?.username !== credit.publicUsername) return;
+          officialProfiles.set(credit.handle, profile);
+          const name = card.querySelector('.directory-profile');
+          name.textContent = profile.displayName;
+          name.href = 'member.html?username=' + encodeURIComponent(profile.username);
+          const creativeRoles = new Set([card.dataset.creativeRole, ...profile.creativeRoles].filter(Boolean));
+          const detail = card.querySelector('.directory-roles');
+          detail.textContent = rolesText([...creativeRoles]);
+          detail.hidden = !creativeRoles.size;
+          renderAvatar(card.querySelector('.member-avatar'), profile, true);
+        } catch {
+          // Keep the existing public roster card if the detailed profile is unavailable.
+        }
+      }));
+    }
+
+    function communityCard(profile) {
+      const card = make('li', null, 'directory-card');
+      const avatar = make('span', null, 'member-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      renderAvatar(avatar, profile, true);
+      const identity = make('div', null, 'directory-identity');
+      const heading = make('h2');
+      const name = make('a', profile.displayName, 'directory-profile');
+      name.href = 'member.html?username=' + encodeURIComponent(profile.username);
+      heading.append(name);
+      identity.append(heading, make('p', '@' + profile.username, 'directory-handle'));
+      if (profile.creativeRoles.length) identity.append(make('p', rolesText(profile.creativeRoles), 'directory-roles'));
+      identity.append(make('p', 'Community member', 'directory-affiliation'));
+      const credit = creditsByUsername.get(profile.username);
+      if (credit) {
+        const badges = make('div', null, 'directory-badges');
+        badges.append(make('span', 'Verified account', 'directory-badge'));
+        if (credit.titles?.length) badges.append(make('span', 'SongWars Champion', 'directory-badge'));
+        identity.append(badges);
+        if (credit.titles?.length || credit.route?.startsWith('/legacy?artist=')) {
+          const history = make('a', 'SongWars standings', 'directory-history');
+          history.href = 'events.html#leaderboard';
+          identity.append(history);
+        }
+      }
+      card.append(avatar, identity);
+      return card;
+    }
+
+    function rosterMatches(card) {
+      const profile = officialProfiles.get(card.dataset.rosterCard);
+      const name = card.querySelector('.directory-profile').textContent.toLowerCase();
+      const usernames = [card.dataset.rosterCard, profile?.username ?? ''];
+      const matchesQuery = name.includes(query.toLowerCase()) || usernames.some(username => username.includes(query.toLowerCase()));
+      return matchesQuery && (!role || role === 'official' || card.dataset.creativeRole === role ||
+        profile?.creativeRoles.includes(role));
+    }
+
+    async function load(append = false) {
+      const request = ++requestNumber;
+      if (!append) {
+        query = filters.elements.q.value.trim().replace(/^@/, '');
+        role = filters.elements.role.value;
+        after = '';
+        results.replaceChildren(...official.filter(rosterMatches));
+      }
+      more.hidden = true;
       search.disabled = true;
-      more.disabled = true;
+      status.textContent = 'Loading Membrs…';
       try {
-        const query = new URLSearchParams(params);
-        if (append) query.set('after', after);
-        const response = await fetch(api('directory?' + query));
-        if (!response.ok) throw new Error('Directory unavailable');
-        const { profiles, nextAfter } = await response.json();
-        const items = profiles.map(profile => {
-          const item = document.createElement('li');
-          item.className = 'platform-card';
-          const link = document.createElement('a');
-          link.className = 'text-link';
-          link.href = 'member.html?username=' + encodeURIComponent(profile.username);
-          link.textContent = profile.displayName;
-          const detail = document.createElement('p');
-          detail.textContent = '@' + profile.username + (profile.creativeRoles.length ? ' · ' + rolesText(profile.creativeRoles) : '');
-          const avatar = document.createElement('span');
-          avatar.className = 'member-avatar';
-          avatar.setAttribute('aria-hidden', 'true');
-          renderAvatar(avatar, profile);
-          item.append(avatar, link, detail);
-          return item;
-        });
-        results.append(...items);
-        after = nextAfter || '';
-        filters.hidden = false;
-        more.hidden = !after;
-        status.textContent = results.children.length ? 'Showing ' + results.children.length + ' members.' : 'No members matched this search.';
+        if (hosted) {
+          roster ??= loadRoster().catch(error => { roster = null; throw error; });
+          await roster;
+        }
+        if (request !== requestNumber) return;
+        if (!append) results.replaceChildren(...official.filter(rosterMatches));
+        if (role !== 'official' && (hosted || preview)) {
+          const params = new URLSearchParams({ q: query, role });
+          if (append) params.set('after', after);
+          const { profiles, nextAfter } = await read('directory?' + params);
+          if (request !== requestNumber) return;
+          results.append(...profiles.filter(profile => !handles.has(creditsByUsername.get(profile.username)?.handle))
+            .map(communityCard));
+          after = nextAfter || '';
+          more.hidden = !after;
+        }
+        status.textContent = results.children.length ? '' : 'No Membrs match this search.';
       } catch {
-        status.textContent = 'The member directory is temporarily unavailable. The artist roster above is available.';
+        if (request === requestNumber) {
+          status.textContent = 'Public member accounts are temporarily unavailable.';
+          more.hidden = !after;
+        }
       } finally {
-        search.disabled = false;
-        more.disabled = false;
+        if (request === requestNumber) search.disabled = false;
       }
     }
-    filters.addEventListener('submit', event => {
-      event.preventDefault();
-      params = new URLSearchParams(new FormData(filters));
-      load(false);
-    });
+    filters.addEventListener('submit', event => { event.preventDefault(); load(); });
+    filters.elements.role.addEventListener('change', () => load());
     more.addEventListener('click', () => load(true));
-    load(false);
+    load();
   }
 
   const details = byId('public-profile');
