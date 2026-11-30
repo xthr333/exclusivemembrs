@@ -322,7 +322,16 @@
     const verify = byId('public-signup-verify');
     const finish = byId('public-signup-finish');
     const signupFeedback = createAccount.querySelector('.account-feedback');
+    const pendingEmailKey = 'exm:signup:pending-email:' + (signupRehearsal ? 'rehearsal' : 'public');
     let signupEmail = '';
+    const rememberPendingEmail = email => {
+      try {
+        if (email) sessionStorage.setItem(pendingEmailKey, email);
+        else sessionStorage.removeItem(pendingEmailKey);
+      } catch {
+        // The current signup still works if the browser blocks storage.
+      }
+    };
     const showSignupStep = step => {
       for (const form of [start, verify, finish]) form.hidden = form !== step;
       if (!createAccount.hidden) step.querySelector('input').focus();
@@ -343,6 +352,16 @@
 
     unavailable.hidden = true;
     signupPanel.hidden = false;
+    try {
+      signupEmail = sessionStorage.getItem(pendingEmailKey) || '';
+    } catch {
+      // There is no saved step to restore if the browser blocks storage.
+    }
+    if (signupEmail) {
+      verify.reset();
+      showSignupStep(verify);
+    }
+
     onSubmit(start, async formData => {
       const { code, data } = await request('signup', {
         email: formData.email, birthDate: formData.birthDate, privacyAccepted: formData.privacyAccepted === 'on',
@@ -353,6 +372,7 @@
       }
       signupFeedback.textContent = '';
       signupEmail = formData.email;
+      rememberPendingEmail(signupEmail);
       start.reset();
       showSignupStep(verify);
     });
@@ -362,6 +382,7 @@
         showSignupError(code, data, 'Could not verify the code. Try again.');
         return;
       }
+      rememberPendingEmail('');
       signupFeedback.textContent = 'Email verified.';
       verify.reset();
       showSignupStep(finish);
@@ -385,6 +406,7 @@
       }
     });
     byId('public-signup-restart').addEventListener('click', () => {
+      rememberPendingEmail('');
       verify.reset();
       signupFeedback.textContent = '';
       byId('public-signup-email').value = signupEmail;

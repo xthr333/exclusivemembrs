@@ -109,9 +109,29 @@ try {
   await privatePage.getByText('Check that you used the email authorized for this rehearsal.', { exact: false }).waitFor();
   await requestCode(inbox);
   await privatePage.getByRole('heading', { name: 'Enter your verification code' }).waitFor();
+  const otp = privatePage.getByLabel('Verification code', { exact: true });
+  const pendingEmailKey = 'exm:signup:pending-email:rehearsal';
+  await otp.fill('654321');
+  const callsBeforeReload = privateSignup.calls.filter(call => call.body).length;
+  await privatePage.reload();
+  await otp.waitFor();
+  assert.equal(await otp.inputValue(), '', 'Refreshing restores the form and leaves the code field blank.');
+  assert.equal(privateSignup.calls.filter(call => call.body).length, callsBeforeReload, 'Restoration must not send another code.');
+  const stored = await privatePage.evaluate(() => ({
+    session: Object.entries(sessionStorage).filter(([key]) => key.startsWith('exm:signup:')),
+    local: Object.entries(localStorage).filter(([key]) => key.startsWith('exm:signup:')),
+  }));
+  assert.deepEqual(stored, { session: [[pendingEmailKey, inbox]], local: [] });
+
+  await privatePage.goto(origin + '/account.html#create-account');
+  await privatePage.getByText('Public registration is coming soon.').waitFor();
+  assert.equal(await otp.isVisible(), false, 'Saved rehearsal state must not open public signup.');
+  await privatePage.goto(origin + '/account.html?signup=rehearsal&next=inventory');
+  await otp.waitFor();
+  assert.equal(privateSignup.calls.filter(call => call.body).length, callsBeforeReload);
+
   await privatePage.getByRole('link', { name: 'Sign In', exact: true }).first().click();
   await privatePage.getByRole('link', { name: 'Sign up', exact: true }).click();
-  const otp = privatePage.getByLabel('Verification code', { exact: true });
   await otp.fill('654321');
   const verify = privatePage.getByRole('button', { name: 'Verify code' });
   await verify.click();
@@ -119,6 +139,7 @@ try {
   await otp.fill('123456');
   await verify.click();
   await privatePage.getByRole('heading', { name: 'Finish your account' }).waitFor();
+  assert.equal(await privatePage.evaluate(key => sessionStorage.getItem(key), pendingEmailKey), null);
   await privatePage.getByLabel('Unique username').fill('rehearsal');
   await privatePage.getByLabel('Display or stage name').fill('Rehearsal Member');
   await privatePage.getByLabel('New password', { exact: true }).fill('A local test password');
@@ -133,7 +154,7 @@ try {
   await privatePage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await privatePage.getByRole('heading', { name: 'Save your recovery codes' }).waitFor();
   assert.equal(await privatePage.getByRole('link', { name: 'Continue to Inventory' }).getAttribute('href'), 'member-hub.html#inventory');
-  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal verification and inventory handoff.');
+  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification and inventory handoff.');
 } finally {
   await browser.close();
 }
