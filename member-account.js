@@ -185,6 +185,9 @@
     showAccountEntry();
     dashboard.hidden = true;
     codesList.replaceChildren();
+    /* exm:fixture */
+    byId('oauth-link-form')?.reset();
+    /* /exm:fixture */
     codes.hidden = true;
     continueToMemberHub.hidden = true;
     accountTitle.textContent = 'My Account';
@@ -489,9 +492,12 @@
     const messages = {
       unlinked: 'Sign in with your EXM password first, then connect this provider in Edit profile.',
       failed: 'Provider sign-in could not be completed. Try again.',
+      cancelled: 'Provider sign-in was cancelled.',
+      disconnected: 'Provider disconnected. All EXM sessions for this account were signed out.',
       linked: 'Provider connected. You can use it the next time you sign in.',
       'link-unavailable': 'This provider could not be connected. Contact EXM support if you need help.',
       'link-failed': 'Provider connection could not be completed. Try again.',
+      'link-cancelled': 'Provider connection was cancelled.',
     };
     const result = accountParams.get('oauth');
     for (const [action, section] of [['login', signInOptions], ['link', linkOptions]]) {
@@ -506,6 +512,15 @@
         const body = { action, provider: button.value };
         if (action === 'link') body.password = password.value;
         try {
+          if (button.dataset.operation === 'disconnect') {
+            const disconnected = await request('oauth-disconnect', { provider: button.value, password: password.value });
+            if (disconnected.code === 200 && disconnected.data.signedOut === true) {
+              location.replace('account.html?oauth=disconnected');
+            } else {
+              feedback.textContent = disconnected.data.error || 'Could not disconnect the provider.';
+            }
+            return;
+          }
           const start = await request('oauth-start', body);
           if (start.code !== 200) {
             feedback.textContent = start.data.error || 'This sign-in provider is unavailable.';
@@ -523,18 +538,38 @@
           for (const control of list.children) control.disabled = false;
         }
       }
-      for (const name of ['google', 'discord']) {
-        if (!data.providers.includes(name)) continue;
+      function addProviderButton(name, disconnect = false) {
         const button = document.createElement('button');
         button.type = action === 'link' ? 'submit' : 'button';
         button.className = 'btn btn-dark';
         button.value = name;
-        button.textContent = (action === 'link' ? 'Connect ' : 'Sign in with ') + (name === 'google' ? 'Google' : 'Discord');
+        if (disconnect) button.dataset.operation = 'disconnect';
+        const verb = disconnect ? 'Disconnect ' : action === 'link' ? 'Connect ' : 'Sign in with ';
+        button.textContent = verb + (name === 'google' ? 'Google' : 'Discord');
         if (action === 'login') button.addEventListener('click', start);
         list.append(button);
       }
-      section.hidden = !list.children.length;
-      if (action === 'link') linkForm.addEventListener('submit', start);
+      const shown = ['google', 'discord'].filter(name => data.providers.includes(name));
+      if (action === 'link') {
+        // Connections remain manageable even while a provider is disabled.
+        section.hidden = false;
+        async function loadConnections() {
+          if (!linkOptions.open) return;
+          const connections = await request('oauth-connections');
+          if (connections.code !== 200 || !Array.isArray(connections.data.connected)) {
+            throw new Error('Could not load provider connections.');
+          }
+          const connected = ['google', 'discord'].filter(name => connections.data.connected.includes(name));
+          list.replaceChildren();
+          for (const name of shown) if (!connected.includes(name)) addProviderButton(name);
+          for (const name of connected) addProviderButton(name, true);
+        }
+        linkOptions.addEventListener('toggle', () => loadConnections().catch(error => { feedback.textContent = error.message; }));
+        linkForm.addEventListener('submit', start);
+      } else {
+        for (const name of shown) addProviderButton(name);
+        section.hidden = !shown.length && result !== 'disconnected';
+      }
       if (Object.hasOwn(messages, result) && (action === 'link') === result.startsWith('link')) {
         feedback.textContent = messages[result];
         if (action === 'link') linkOptions.open = true;

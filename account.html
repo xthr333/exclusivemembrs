@@ -57,7 +57,7 @@
           <!-- exm:fixture -->
           <section id="oauth-sign-in" hidden aria-label="Provider sign-in">
             <div class="buttons" data-oauth-buttons></div>
-            <p class="account-feedback" role="status"></p>
+            <p class="platform-status" role="status"></p>
           </section>
           <!-- /exm:fixture -->
           <p>Don’t have an account? <a href="#create-account">Sign up</a>.</p>
@@ -186,13 +186,13 @@
           </form>
           <!-- exm:fixture -->
           <details class="account-recovery" id="oauth-link-account" hidden>
-            <summary>Connect a sign-in provider</summary>
-            <p>Confirm your EXM password, then select a provider to connect it to this account.</p>
+            <summary>Manage sign-in providers</summary>
+            <p>Confirm your EXM password to connect or disconnect a provider. Disconnecting signs this account out everywhere.</p>
             <form class="form-shell" method="post" id="oauth-link-form">
               <div class="field"><label for="oauth-link-password">Current EXM password</label><input id="oauth-link-password" type="password" autocomplete="current-password" maxlength="72" required></div>
               <div class="buttons" data-oauth-buttons></div>
             </form>
-            <p class="account-feedback" role="status"></p>
+            <p class="platform-status" role="status"></p>
           </details>
           <!-- /exm:fixture -->
           <button class="btn btn-dark" id="member-logout" type="button">Sign out</button>

@@ -16,21 +16,27 @@ const providers = {
 export const oauthCallbackPath = '/api/members/oauth-callback';
 export const isOAuthLoopback = url => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 
-export function oauthProviders(request, env) {
+export const isOAuthProvider = name => typeof name === 'string' && Object.hasOwn(providers, name);
+
+export function oauthDevelopmentEnabled(request, env) {
   const requestURL = new URL(request.url);
   if (env.EXM_HOSTED || env.EXM_PREVIEW_CONSOLE !== '1' || !isOAuthLoopback(requestURL) ||
-      env.EXM_OAUTH_DEV_ORIGIN !== requestURL.origin) return {};
+      env.EXM_OAUTH_DEV_ORIGIN !== requestURL.origin) return false;
   try {
-    if (![env.EXM_MEMBER_AUTH_URL, env.EXM_MEMBER_DATA_URL].every(value => isOAuthLoopback(new URL(value)))) return {};
+    return [env.EXM_MEMBER_AUTH_URL, env.EXM_MEMBER_DATA_URL].every(value => isOAuthLoopback(new URL(value)));
   } catch {
-    return {};
+    return false;
   }
+}
+
+export function oauthProviders(request, env) {
+  const origin = new URL(request.url).origin;
   return Object.fromEntries(Object.entries(providers).flatMap(([name, provider]) => {
     const key = 'EXM_' + name.toUpperCase() + '_OAUTH_';
     const id = env[key + 'CLIENT_ID'];
     const secret = env[key + 'CLIENT_SECRET'];
     if (!id || !secret || env[key + 'TESTED'] !== '1') return [];
-    return [[name, { ...provider, id, secret, callback: requestURL.origin + oauthCallbackPath }]];
+    return [[name, { ...provider, id, secret, callback: origin + oauthCallbackPath }]];
   }));
 }
 

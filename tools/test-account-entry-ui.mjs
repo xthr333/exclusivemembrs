@@ -32,6 +32,11 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
     const json = (status, data) => route.fulfill({ status, json: data });
     if (pathname === '/api/preview/login') return json(404, {});
     if (oauth && action === 'oauth-options') return json(200, { providers: ['google'] });
+    if (oauth && action === 'oauth-connections') return json(200, { connected: ['discord'] });
+    if (oauth && action === 'oauth-disconnect' && signedIn) {
+      signedIn = false;
+      return json(200, { signedOut: true });
+    }
     if (oauth && action === 'oauth-start') return json(200, { url: 'https://unexpected.example.test/oauth' });
     if (action === 'session') return signedIn ? json(200, { profile: {
       username: 'rehearsal', displayName: 'Rehearsal Member', bio: '', avatar: 'initials',
@@ -217,7 +222,7 @@ try {
   await oauthPage.locator('#login-email').fill(inbox);
   await oauthPage.locator('#login-password').fill('A local test password');
   await oauthPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await oauthPage.getByText('Connect a sign-in provider', { exact: true }).click();
+  await oauthPage.getByText('Manage sign-in providers', { exact: true }).click();
   await oauthPage.getByLabel('Current EXM password').fill('A local test password');
   await oauthPage.getByRole('button', { name: 'Connect Google' }).click();
   await oauthPage.getByText('This sign-in provider is unavailable. Try again.', { exact: true }).waitFor();
@@ -225,6 +230,11 @@ try {
   assert.equal(new URL(oauthPage.url()).origin, origin, 'An unexpected provider redirect is rejected.');
   assert.deepEqual(oauthPreview.calls.find(call => call.action === 'oauth-start').body,
     { action: 'link', provider: 'google', password: 'A local test password' });
+  await oauthPage.getByLabel('Current EXM password').fill('A local test password');
+  await oauthPage.getByRole('button', { name: 'Disconnect Discord' }).click();
+  await oauthPage.getByText('Provider disconnected. All EXM sessions for this account were signed out.', { exact: true }).waitFor();
+  assert.deepEqual(oauthPreview.calls.find(call => call.action === 'oauth-disconnect').body,
+    { provider: 'discord', password: 'A local test password' });
   await oauthPage.close();
   console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification, inventory handoff, dashboard authorization before rendering, private editor, and dev-only provider visibility and redirect validation.');
 } finally {

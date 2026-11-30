@@ -1,29 +1,57 @@
-# Google and Discord development setup
+# Private Google and Discord OAuth rehearsal
 
-Task 3A is loopback-only. OAuth uses the existing Supabase-backed EXM profile and session, with a service-only registry for explicit provider links. Supabase Auth's standard social sign-in automatically links by matching email, so this flow keeps the native Google and Discord providers and manual linking disabled. It does not create a Supabase Auth user or an EXM profile. New members still enroll through verified email.
+EXM uses its existing Supabase-backed profile and session. A private registry maps provider IDs to profiles after password confirmation. The native Supabase OAuth providers and manual linking stay disabled. Provider email plays no role in linking, permissions, or signup. New members still use verified email.
 
-## Provider settings for Task 3B
+## Provider settings
 
-Use development credentials and a local Supabase database with fixture members. Use one exact loopback origin for the EXM Worker and the provider callback, such as `http://localhost:8788`. Avoid switching between localhost and its IP during a flow.
-
-| Provider | Owner action | Development callback |
+| Provider | Owner checks | Callback |
 |---|---|---|
-| Google Cloud / Google Auth Platform | Configure Branding and Audience. Use Testing and add the authorized test member. Create a Web application OAuth client. Add the EXM callback under Authorized redirect URIs. The Worker requests only `openid`. | `http://localhost:8788/api/members/oauth-callback` |
-| Discord Developer Portal | Create a development application. Under OAuth2 → Redirects, add the EXM callback. Keep the client secret private. The Worker requests only `identify`. | `http://localhost:8788/api/members/oauth-callback` |
+| Google Cloud / Google Auth Platform | Keep the EXM web OAuth client in Testing. Confirm the authorized test user and the exact Authorized redirect URI. EXM requests `openid`. | `http://localhost:8788/api/members/oauth-callback` |
+| Discord Developer Portal | Keep Public Client off and confirm the exact OAuth2 redirect. EXM requests only `identify`, even if `email` is available in the developer app. | `http://localhost:8788/api/members/oauth-callback` |
 
-If a provider requires an IP-based loopback URL, use that exact origin for the Worker, the registered redirect, and the binding. The proposed future production callback is `https://exclusivemembrs.com/api/members/oauth-callback`, currently disabled. Neither the Supabase `/auth/v1/callback` nor a Supabase Auth redirect allowlist change is needed for this design.
+Use `localhost` consistently in the browser and the provider settings. The EXM Worker receives both callbacks directly. Supabase Auth redirect and provider settings are unnecessary.
 
-Set these only in the ignored local Worker configuration or local process environment. Keep credentials out of the repo and browser. `EXM_PREVIEW_CONSOLE=1` and loopback Supabase Auth and REST URLs are required.
+## Local configuration
 
-- `EXM_OAUTH_DEV_ORIGIN` — exact local Worker origin
-- `EXM_GOOGLE_OAUTH_CLIENT_ID`, `EXM_GOOGLE_OAUTH_CLIENT_SECRET`
-- `EXM_DISCORD_OAUTH_CLIENT_ID`, `EXM_DISCORD_OAUTH_CLIENT_SECRET`
-- `EXM_GOOGLE_OAUTH_TESTED=1`, `EXM_DISCORD_OAUTH_TESTED=1` — per-provider opt-in for the private rehearsal. Keep unset outside an authorized test until that provider passes.
+The supplied client IDs and `EXM_OAUTH_DEV_ORIGIN=http://localhost:8788` are in the development-only `wrangler.member-dev.jsonc`. Put the following in a Git-ignored `.dev.vars.oauth` with permissions `600`. Open it in a local editor to enter the secrets privately. Keep secrets out of chat, terminal commands, CI, and logs.
 
-The development migration is `20261130211103_exm_explicit_oauth_links.sql`. Run `node tools/test-member-oauth.mjs` for the mocked provider/Worker contract. On an isolated fixture database, run the migration and `tools/test-member-oauth.sql` between `BEGIN` and `ROLLBACK` to verify the registry. Task 3B should exercise each actual provider with an enrolled fixture: sign in with password, link in Edit profile, sign out, sign in using the provider, and confirm the same profile and rewards. Also test denied consent, an unlinked provider that has the same email, and a provider already linked to a different fixture.
+```dotenv
+EXM_PREVIEW_CONSOLE=1
+EXM_MEMBER_AUTH_URL=http://127.0.0.1:55531
+EXM_MEMBER_DATA_URL=http://127.0.0.1:55532
+EXM_MEMBER_SERVICE_ROLE_KEY=
+EXM_MEMBER_ANON_KEY=
+EXM_MEMBER_PEPPER=
+EXM_GOOGLE_OAUTH_CLIENT_SECRET=
+EXM_DISCORD_OAUTH_CLIENT_SECRET=
+EXM_GOOGLE_OAUTH_TESTED=0
+EXM_DISCORD_OAUTH_TESTED=0
+```
 
-## Ownership and rollout
+Use the existing **local fixture** Auth and REST credentials and the same pepper those fixtures were enrolled with. Adjust the loopback URLs if your local fixture uses different ports. For alternate provider clients, the exact variables are `EXM_GOOGLE_OAUTH_CLIENT_ID` and `EXM_DISCORD_OAUTH_CLIENT_ID`. The Worker requires that both data services be on loopback. Change only the provider under active private rehearsal to `TESTED=1`, then return it to `0` when finished.
 
-Each provider and subject belongs to at most one existing profile. A member may connect one identity per provider. A link requires the current member session, a fresh password check, and the provider's authorization. Provider email and profile metadata play no role in identity, eligibility, or permissions. The database denies conflicting links and accounts requiring MFA. OAuth sign-in uses the existing EXM hosted-session policy and issues no new backup codes. The Worker checks account confirmation and bans before opening a session.
+Apply `20261130211103_exm_explicit_oauth_links.sql` then `20261130220145_exm_oauth_disconnect.sql` to the isolated fixture database. Run:
 
-A connected provider is another credential. This rehearsal does not expose self-service disconnect or replacement. Before public rollout, establish verified support procedures for disconnecting/replacing provider identities, revoking EXM sessions after a compromise, and handling incident recovery. Keep the stable EXM identity-hash key available for provider lookup during any key rotation. Treat live URLs, exact redirect configuration, real consent behavior, and native Safari as verification steps separate from the mock tests. Public enablement requires a separate code change because Task 3A rejects all hosted OAuth requests and excludes the UI from the hosted build.
+```sh
+npm run build:preview
+exm_log_dir=$(mktemp -d)
+ln -s /dev/null "$exm_log_dir/wrangler.log"
+WRANGLER_LOG_PATH="$exm_log_dir/wrangler.log" WRANGLER_SEND_METRICS=false \
+  npx wrangler@4.158.0 dev --local --config wrangler.member-dev.jsonc --env-file .dev.vars.oauth --ip 127.0.0.1 --port 8788 --log-level none --show-interactive-dev-session false
+rm -- "$exm_log_dir/wrangler.log"
+rmdir -- "$exm_log_dir"
+```
+
+These flags suppress console request logs and discard Wrangler’s debug log during consent testing. Open `http://localhost:8788/account.html` from a browser on the Worker machine.
+
+## Real browser consent checklist
+
+1. Start with one configured provider. Use an authorized provider login and an existing synthetic EXM fixture. While signed out of EXM, try the unlinked provider and verify that the app asks you to sign in with your EXM password first.
+2. Sign in to the synthetic EXM member with its password. At `/account.html#edit-profile`, open **Manage sign-in providers**. Enter the EXM password, click **Connect Google** or **Connect Discord**, and confirm the callback returns to the editor. Authorize on the provider's own site. Record a pass/fail only. Keep OAuth codes and cookies out of screenshots and notes.
+3. Sign out of EXM and sign in with that provider. Verify the same handle, profile privacy, dashboard, XP, balance, inventory, and permissions. Exercise denied consent and confirm the app offers a normal retry. Repeat with the other provider.
+4. In a second browser profile, sign in to the same fixture. Disconnect the provider using the password in the first profile. Both EXM sessions must stop working. The remaining provider and password remain valid for fresh sign-in. The removed provider needs an explicit reconnect.
+5. Stop the Worker and turn both rehearsal flags off. Remove the development app grant from the test Google or Discord account if you also want to withdraw consent at the provider.
+
+Disconnect removes the selected EXM link and revokes all EXM sessions for that profile in one transaction. An earlier OAuth flow cannot create a session after disconnection, including after a relink. EXM discards provider tokens after reading the stable provider ID. Disconnect has no effect on the provider's own sessions or granted consent. Accounts that require MFA stay blocked on these password-only flows.
+
+Automated verification uses `node tools/test-member-oauth.mjs` and `tools/test-member-oauth.sql` with both migrations on an isolated database. These cover mocked provider responses and real PostgreSQL constraints, including disconnect, session revocation, and stale callbacks. The live provider consent checklist remains separate.

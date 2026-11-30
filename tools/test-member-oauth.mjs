@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { handleMemberRequest } from '../server/member-api.mjs';
+import devWorker from '../server/member-dev.mjs';
+import productionWorker from '../server/production.mjs';
 
 const origin = 'http://localhost:8788';
 const env = {
@@ -22,17 +24,24 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const sessions = new Map([[hash('1'.repeat(64)), first], [hash('2'.repeat(64)), second]]);
 const mappings = new Map();
 const exchanged = new Set();
+const linkTimes = new Map();
+let failIdentity = false;
 let banned = false;
 let mfa = false;
 let rateAllowed = true;
 let activeFlow;
-let visibleSubject = 'immutable-subject';
+const visibleSubject = 'immutable-subject';
+const now = Date.now;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (resource, init) => {
   const url = new URL(resource);
   if (url.origin === 'http://localhost:54321') {
     const body = init.body ? JSON.parse(init.body) : {};
     if (url.pathname.endsWith('/rpc/exm_member_rate')) return Response.json(rateAllowed);
+    if (url.pathname.endsWith('/rpc/exm_member_close_session')) {
+      sessions.delete(body.p_token);
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname.endsWith('/rpc/exm_member_session')) {
       const id = sessions.get(body.p_token);
       return Response.json(id ? { id, username: id === first ? 'test-one' : 'test-two' } : null);
@@ -53,11 +62,26 @@ globalThis.fetch = async (resource, init) => {
       const actor = sessions.get(body.p_token);
       if (!actor || mappings.has(key) && mappings.get(key) !== actor) return Response.json(false);
       mappings.set(key, actor);
+      linkTimes.set(key, Date.now());
       return Response.json(true);
     }
     if (url.pathname.endsWith('/rpc/exm_member_oauth_lookup')) return Response.json(mappings.get(key) ?? null);
-    if (url.pathname.endsWith('/rpc/exm_member_open_hosted_session')) {
-      if (mfa) return Response.json(null);
+    if (url.pathname.endsWith('/rpc/exm_member_oauth_connections')) {
+      const member = sessions.get(body.p_token);
+      return Response.json(member ? [...mappings].filter(([, id]) => id === member)
+        .map(([identity]) => identity.split(':')[0]).sort() : null);
+    }
+    if (url.pathname.endsWith('/rpc/exm_member_oauth_disconnect')) {
+      const member = sessions.get(body.p_token);
+      if (!member || mfa) return Response.json(null);
+      const identity = [...mappings].find(([candidate, id]) => id === member && candidate.startsWith(body.p_provider + ':'));
+      if (!identity) return Response.json(false);
+      mappings.delete(identity[0]);
+      for (const [token, id] of sessions) if (id === member) sessions.delete(token);
+      return Response.json(true);
+    }
+    if (url.pathname.endsWith('/rpc/exm_member_oauth_open_session')) {
+      if (mfa || mappings.get(key) !== body.p_id || linkTimes.get(key) > body.p_started_ms) return Response.json(null);
       sessions.set(body.p_token, body.p_id);
       return Response.json(false);
     }
@@ -68,12 +92,14 @@ globalThis.fetch = async (resource, init) => {
     assert.equal(hash(args.get('code_verifier')), activeFlow.verifierHash);
     assert.match(args.get('client_secret'), /^fixture-(google|discord)-secret$/);
     const code = args.get('code');
-    if (exchanged.has(code)) return Response.json({}, { status: 400 });
+    if (code.endsWith('-expired') || exchanged.has(code)) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    if (code.endsWith('-outage')) return Response.json({}, { status: 503 });
     exchanged.add(code);
     return Response.json({ access_token: 'fixture-provider-access-token' });
   }
   if (['https://openidconnect.googleapis.com/v1/userinfo', 'https://discord.com/api/users/@me'].includes(url.href)) {
     assert.equal(init.headers.Authorization, 'Bearer fixture-provider-access-token');
+    if (failIdentity) return Response.json({}, { status: 401 });
     // Both return the same email as an existing account. It is never used as identity.
     return Response.json({ sub: visibleSubject, id: visibleSubject, email: 'existing@example.test' });
   }
@@ -124,6 +150,16 @@ const goesTo = (response, result) => {
 
 try {
   assert.deepEqual(await (await call('options')).json(), { providers: ['google', 'discord'] });
+  const optionsPath = '/api/members/oauth-options';
+  assert.deepEqual(await (await devWorker.fetch(new Request(origin + optionsPath), env)).json(),
+    { providers: ['google', 'discord'] });
+  assert.deepEqual(await (await devWorker.fetch(new Request(origin + optionsPath), {
+    ...env, EXM_GOOGLE_OAUTH_CLIENT_SECRET: '', EXM_DISCORD_OAUTH_CLIENT_SECRET: '',
+  })).json(), { providers: [] });
+  assert.equal((await productionWorker.fetch(new Request('https://exclusivemembrs.com' + optionsPath), {
+    ...env, EXM_MEMBER_MODE: 'members',
+  })).status, 404);
+
   assert.deepEqual(await (await call('options', { configuration: { ...env, EXM_GOOGLE_OAUTH_TESTED: '' } })).json(),
     { providers: ['discord'] });
   for (const configuration of [{ ...env, EXM_HOSTED: true }, { ...env, EXM_OAUTH_DEV_ORIGIN: 'http://localhost:9999' },
@@ -142,11 +178,26 @@ try {
     const unlinked = await start(name, 'login');
     goesTo(await providerResult(unlinked, name + '-no-state', '', 'bad-state'), 'failed');
     assert.equal(exchanged.has(name + '-no-state'), false);
+    goesTo(await call('callback?' + new URLSearchParams({ state: unlinked.state, error: 'access_denied' }),
+      { cookie: unlinked.value }), 'cancelled');
+    goesTo(await call('callback?' + new URLSearchParams({ state: unlinked.state, error: 'server_error' }),
+      { cookie: unlinked.value }), 'failed');
+    goesTo(await providerResult(unlinked, name + '-expired'), 'failed');
+    goesTo(await providerResult(unlinked, name + '-outage'), 'failed');
+    failIdentity = true;
+    goesTo(await providerResult(unlinked, name + '-identity-failed'), 'failed');
+    failIdentity = false;
+    Date.now = () => now() + 601_000;
+    goesTo(await providerResult(unlinked, name + '-expired-flow'), 'failed');
+    Date.now = now;
+    assert.equal(exchanged.has(name + '-expired-flow'), false);
     goesTo(await providerResult(unlinked, name + '-email-match'), 'unlinked');
     assert.equal(mappings.size, name === 'google' ? 0 : 1);
 
     const flow = await start(name, 'link', sessionCookie);
     goesTo(await providerResult(flow, name + '-other-session', otherCookie), 'failed');
+    goesTo(await call('callback?' + new URLSearchParams({ state: flow.state, error: 'access_denied' }),
+      { cookie: flow.value + '; ' + sessionCookie }), 'link-cancelled');
     goesTo(await providerResult(flow, name + '-link', sessionCookie), 'linked');
     goesTo(await providerResult(flow, name + '-link', sessionCookie), 'link-failed');
     const conflict = await start(name, 'link', otherCookie);
@@ -171,7 +222,32 @@ try {
     mfa = false;
   }
   assert.deepEqual([...mappings.values()], [first, first]);
-  console.log('PASS: loopback/provider gates, S256 and state, password reauthentication, session binding, disallowed email merge, collision, replay, banned/MFA denial, and existing EXM session creation.');
+  const body = { provider: 'google', password: link.password };
+  assert.deepEqual(await (await call('connections', { cookie: sessionCookie })).json(), { connected: ['discord', 'google'] });
+  assert.equal((await call('disconnect', { body })).status, 401);
+  assert.equal((await call('disconnect', { body, cookie: sessionCookie, from: 'https://external.invalid' })).status, 403);
+  assert.equal((await call('disconnect', { body: { ...body, password: 'wrong' }, cookie: sessionCookie })).status, 401);
+  assert.equal((await call('disconnect', { body, cookie: otherCookie })).status, 409);
+  const pending = await start('google', 'login');
+  const disconnect = await call('disconnect', { body, cookie: sessionCookie,
+    configuration: { ...env, EXM_GOOGLE_OAUTH_TESTED: '', EXM_DISCORD_OAUTH_TESTED: '' } });
+  assert.equal(disconnect.status, 200);
+  assert.equal(disconnect.headers.getSetCookie().length, 2);
+  assert.ok(disconnect.headers.getSetCookie().every(value => value.endsWith('Max-Age=0')));
+  assert.equal(sessions.has(hash('1'.repeat(64))), false);
+  assert.equal(sessions.has(hash('2'.repeat(64))), true);
+  assert.ok([...sessions.values()].every(id => id === second));
+  goesTo(await providerResult(pending, 'after-disconnect'), 'unlinked');
+  assert.equal((await call('connections', { cookie: sessionCookie })).status, 401);
+  const logout = await handleMemberRequest(new Request(origin + '/api/members/logout', {
+    method: 'POST', headers: { Origin: origin, Cookie: otherCookie },
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.equal(logout.headers.getSetCookie().length, 2);
+  assert.ok(logout.headers.getSetCookie().every(value => value.endsWith('Max-Age=0')));
+  assert.equal(sessions.size, 0);
+  console.log('PASS: provider gates, S256, invalid/expired state and codes, cancelled and failed authorization, password reauthentication, email-match denial, collision, ban/MFA checks, and password-confirmed disconnect with EXM session revocation.');
 } finally {
   globalThis.fetch = originalFetch;
+  Date.now = now;
 }
