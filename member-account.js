@@ -2,6 +2,10 @@
   const byId = id => document.getElementById(id);
   const status = byId('account-status');
   const access = byId('account-access');
+  const accountPage = byId('account-page');
+  const signIn = byId('sign-in');
+  const createAccount = byId('create-account');
+  const accountOptions = access.querySelectorAll('.account-entry-nav a');
   const dashboard = byId('member-dashboard');
   const profile = byId('member-profile');
   const codes = byId('member-codes');
@@ -9,11 +13,17 @@
   const recoveryReference = byId('member-recovery-reference');
   const rosterBadges = byId('account-roster-badges');
   const hosted = Boolean(window.EXMHostedMode);
-  const nextView = new URLSearchParams(location.search).get('next');
+  const accountParams = new URLSearchParams(location.search);
+  const nextView = accountParams.get('next');
+  const signupRehearsal = window.EXMSignupRehearsal === true && accountParams.get('signup') === 'rehearsal';
   const rewardsDestination = 'member-hub.html#' + (nextView === 'inventory' ? 'inventory' : 'rewards');
   const returnToRewards = window.EXMHostedMode !== 'events' &&
     ['rewards', 'inventory'].includes(nextView);
   const continueRewards = byId('account-continue-rewards');
+  if (nextView === 'inventory') {
+    continueRewards.href = rewardsDestination;
+    continueRewards.textContent = 'Continue to Inventory';
+  }
   const photo = byId('profile-photo');
   const camera = byId('profile-camera');
   const photoPreview = byId('profile-photo-preview');
@@ -168,7 +178,11 @@
 
   function showAccess() {
     status.textContent = '';
+    for (const feedback of access.querySelectorAll('.account-feedback')) feedback.textContent = '';
+    byId('account-recovery').open = false;
     access.hidden = false;
+    accountPage.classList.add('is-signed-out');
+    showAccountEntry();
     dashboard.hidden = true;
     codesList.replaceChildren();
     codes.hidden = true;
@@ -186,6 +200,29 @@
     rosterBadges.replaceChildren();
     rosterBadges.hidden = true;
   }
+
+  function showAccountEntry(focusHeading = false) {
+    const showSignup = location.hash === '#create-account' || (!location.hash && signupRehearsal);
+    signIn.hidden = showSignup;
+    createAccount.hidden = !showSignup;
+    const panel = showSignup ? createAccount : signIn;
+    for (const option of accountOptions) {
+      if (option.hash === '#' + panel.id) option.setAttribute('aria-current', 'true');
+      else option.removeAttribute('aria-current');
+    }
+    if (focusHeading) panel.querySelector('h2').focus();
+  }
+
+  function signInAfterSignup(email) {
+    history.replaceState(history.state, '', '#sign-in');
+    showAccountEntry();
+    byId('login-email').value = email;
+    byId('login-password').focus();
+  }
+
+  window.addEventListener('hashchange', () => {
+    if (!access.hidden) showAccountEntry(true);
+  });
 
   async function showRosterBadges(username) {
     rosterBadges.replaceChildren();
@@ -236,6 +273,7 @@
     recoveryReference.hidden = true;
     status.textContent = '';
     access.hidden = true;
+    accountPage.classList.remove('is-signed-out');
     dashboard.hidden = false;
     if (['#edit-profile', '#profile-visibility'].includes(location.hash)) {
       byId(location.hash.slice(1)).scrollIntoView();
@@ -252,12 +290,13 @@
       if (button.disabled) return;
       button.disabled = true;
       if (isProfile) photo.disabled = camera.disabled = true;
-      const feedback = isProfile ? saveStatus : status;
+      const feedback = isProfile ? saveStatus : form.closest('[data-account-entry]')?.querySelector('.account-feedback') || status;
       feedback.textContent = isProfile ? 'Saving profile…' : 'Working…';
       try {
-        await handle(Object.fromEntries(new FormData(form)), form);
+        await handle(Object.fromEntries(new FormData(form)), form, feedback);
       } catch (error) {
-        feedback.textContent = error.message || 'Member accounts are temporarily unavailable. Please try again.';
+        const target = !isProfile && access.hidden ? status : feedback;
+        target.textContent = error.message || 'Member accounts are temporarily unavailable. Please try again.';
       } finally {
         if (isProfile) photo.disabled = camera.disabled = false;
         button.disabled = isProfile && preparingPhoto;
@@ -270,33 +309,49 @@
     const { code, data } = await request('signup', formData);
     status.textContent = data.message || data.error || 'Account setup is temporarily unavailable.';
     if (code === 202) {
-      byId('login-email').value = formData.email;
-      byId('login-password').focus();
+      signInAfterSignup(formData.email);
       form.reset();
     }
   });
   /* /exm:fixture */
 
-  const signupRehearsal = window.EXMSignupRehearsal === true &&
-    new URLSearchParams(location.search).get('signup') === 'rehearsal';
   if (window.EXMPublicSignup === true || signupRehearsal) {
     const signupPanel = byId('public-signup');
+    const unavailable = byId('signup-unavailable');
     const start = byId('public-signup-start');
     const verify = byId('public-signup-verify');
     const finish = byId('public-signup-finish');
+    const signupFeedback = createAccount.querySelector('.account-feedback');
     let signupEmail = '';
     const showSignupStep = step => {
       for (const form of [start, verify, finish]) form.hidden = form !== step;
-      step.querySelector('input').focus();
+      if (!createAccount.hidden) step.querySelector('input').focus();
+    };
+    const showSignupError = (code, data, fallback) => {
+      if (code === 403 && data.error === 'Public signup is closed.') {
+        if (signupRehearsal) {
+          signupFeedback.textContent = 'Public registration is coming soon. Check that you used the email authorized for this rehearsal.';
+        } else {
+          signupPanel.hidden = true;
+          unavailable.hidden = false;
+          signupFeedback.textContent = '';
+        }
+      } else {
+        signupFeedback.textContent = data.error || fallback;
+      }
     };
 
+    unavailable.hidden = true;
     signupPanel.hidden = false;
     onSubmit(start, async formData => {
       const { code, data } = await request('signup', {
         email: formData.email, birthDate: formData.birthDate, privacyAccepted: formData.privacyAccepted === 'on',
       });
-      status.textContent = data.message || data.error || 'Signup is temporarily unavailable.';
-      if (code !== 202) return;
+      if (code !== 202) {
+        showSignupError(code, data, 'Could not send a verification code. Try again.');
+        return;
+      }
+      signupFeedback.textContent = '';
       signupEmail = formData.email;
       start.reset();
       showSignupStep(verify);
@@ -304,46 +359,49 @@
     onSubmit(verify, async formData => {
       const { code, data } = await request('signup-verify', { email: signupEmail, code: formData.code });
       if (code !== 200) {
-        status.textContent = data.error || 'Email verification is temporarily unavailable.';
+        showSignupError(code, data, 'Could not verify the code. Try again.');
         return;
       }
-      status.textContent = 'Email verified. Choose your username and password.';
+      signupFeedback.textContent = 'Email verified.';
       verify.reset();
       showSignupStep(finish);
     });
     onSubmit(finish, async formData => {
       const { code, data } = await request('signup-complete', formData);
-      status.textContent = data.message || data.error || 'Signup is temporarily unavailable.';
-      if (code === 401) {
+      if (code === 201) {
+        finish.reset();
+        signInAfterSignup(signupEmail);
+        signIn.querySelector('.account-feedback').textContent = data.message || 'Account created. Sign in to save your recovery codes.';
+        signupEmail = '';
+        signupFeedback.textContent = '';
+        showSignupStep(start);
+      } else if (code === 401) {
+        showSignupError(code, data, 'Request a new verification code to continue.');
         finish.reset();
         byId('public-signup-email').value = signupEmail;
         showSignupStep(start);
-      } else if (code === 201) {
-        finish.reset();
-        byId('login-email').value = signupEmail;
-        signupEmail = '';
-        start.hidden = false;
-        finish.hidden = true;
-        byId('login-password').focus();
+      } else {
+        showSignupError(code, data, 'Could not finish your account. Try again.');
       }
     });
     byId('public-signup-restart').addEventListener('click', () => {
       verify.reset();
-      status.textContent = '';
+      signupFeedback.textContent = '';
       byId('public-signup-email').value = signupEmail;
       showSignupStep(start);
     });
   }
 
-  onSubmit(byId('member-login'), async (formData, form) => {
+  onSubmit(byId('member-login'), async (formData, form, feedback) => {
     const { code, data } = await request('login', formData);
     if (code !== 200) {
-      status.textContent = data.error || 'Sign-in is temporarily unavailable.';
+      feedback.textContent = data.error || 'Sign-in is temporarily unavailable.';
       return;
     }
     form.reset();
     // Show the one-time copy immediately even if the following session read fails.
     access.hidden = true;
+    accountPage.classList.remove('is-signed-out');
     dashboard.hidden = false;
     codes.hidden = !data.recoveryCodes?.length;
     const items = (data.recoveryCodes || []).map(code => {
@@ -361,16 +419,14 @@
   });
 
   if (window.EXMHostedMode === 'events') {
-    const recoveryForm = byId('member-recover');
-    recoveryForm.previousElementSibling.textContent = 'Contact EXM support for account assistance.';
-    recoveryForm.replaceWith(Object.assign(document.createElement('a'), {
-      href: 'contact.html', textContent: 'Contact EXM support',
-    }));
-  } else onSubmit(byId('member-recover'), async (formData, form) => {
+    byId('member-recover').hidden = true;
+    byId('recovery-guidance').hidden = true;
+    byId('recovery-no-code').hidden = true;
+  } else onSubmit(byId('member-recover'), async (formData, form, feedback) => {
     recoveryReference.hidden = true;
     byId('recovery-reference-value').textContent = '';
     const { code, data } = await request('recover', formData);
-    status.textContent = data.error || (code === 200 ? 'Recovery reference created.' : 'Recovery is temporarily unavailable.');
+    feedback.textContent = data.error || (code === 200 ? 'Recovery reference created.' : 'Recovery is temporarily unavailable.');
     if (code !== 200) return;
     byId('recovery-reference-value').textContent = data.reference;
     recoveryReference.hidden = false;

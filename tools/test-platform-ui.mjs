@@ -270,6 +270,7 @@ try {
     assert.equal(await page.locator('#member-codes').isVisible(), false);
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+    await page.getByText('Need help signing in?', { exact: true }).click();
     await page.locator('#recovery-username').fill(username);
     await page.getByLabel('Recovery code', { exact: true }).fill(code);
     await page.getByRole('button', { name: 'Create support reference' }).click();

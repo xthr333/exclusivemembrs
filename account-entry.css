@@ -1,0 +1,168 @@
+#account-page.is-signed-out {
+  padding-block: clamp(1.5rem, 5vw, 3.5rem);
+}
+
+.is-signed-out #account-title,
+.is-signed-out #account-status,
+.account-entry {
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.is-signed-out #account-title {
+  font-size: clamp(2.5rem, 8vw, 4rem);
+  letter-spacing: normal;
+  margin-block-end: 1rem;
+}
+
+.account-entry {
+  color: #d0cfd6;
+}
+
+.account-entry-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .375rem;
+  padding: .375rem;
+  border: 1px solid #494951;
+  background: #101013;
+  border-radius: 8px;
+  margin-block-end: .75rem;
+}
+
+.account-entry-nav a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: .375rem;
+  border-radius: 4px;
+  color: #e3e3ea;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.account-entry-nav a:hover {
+  background: #24242a;
+}
+
+.account-entry-nav a[aria-current] {
+  background: linear-gradient(135deg, #f2f2f6, #c6c6d1);
+  color: #121217;
+}
+
+.account-entry-card,
+.account-claim {
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid #474750;
+  border-radius: 8px;
+  background: #141417;
+}
+
+.account-entry-card h2,
+.account-claim h2,
+.account-entry-card h3 {
+  color: #f5f5fa;
+  font-size: 1.65rem;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.account-entry-card h3 {
+  font-size: 1.3rem;
+}
+
+.account-entry p {
+  margin-block: .625rem 0;
+}
+
+.account-entry-card a,
+.account-claim a {
+  color: #f5f5fa;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.account-entry .form-shell {
+  background: none;
+  border: 0;
+  margin-block: .875rem 0;
+  padding: 0;
+}
+
+.account-entry .field {
+  margin-block: .75rem;
+}
+
+.account-entry .field label,
+.account-consent {
+  font-size: .875rem;
+  color: #e6e5ed;
+}
+
+.account-entry .field input {
+  min-height: 46px;
+  padding: .625rem .75rem;
+  background: #09090c;
+  border-color: #646470;
+  color: #fff;
+  font-size: 1rem;
+}
+
+.account-entry .btn {
+  width: 100%;
+}
+
+.account-entry .btn + .btn {
+  margin-block-start: .5rem;
+}
+
+.account-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: .625rem;
+  margin-block: .875rem;
+}
+
+.account-consent input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: .2rem;
+}
+
+.account-entry .account-feedback {
+  color: #ffd0d1;
+  overflow-wrap: anywhere;
+}
+
+.account-entry .account-feedback:empty {
+  margin: 0;
+}
+
+.account-recovery {
+  margin-block-start: .875rem;
+  border-block-start: 1px solid #474750;
+}
+
+.account-recovery summary {
+  min-height: 44px;
+  padding: .625rem 0;
+  color: #f5f5fa;
+  cursor: pointer;
+}
+
+#recovery-reference-value {
+  overflow-wrap: anywhere;
+}
+
+.account-claim {
+  margin-block-start: .75rem;
+  border-inline-start: 3px solid #b16b72;
+}
+
+.account-claim a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css?v=20261107-vibe">
   <link rel="stylesheet" href="rollout.css?v=20261108-browser">
   <link rel="stylesheet" href="browser.css?v=exm2">
+  <link rel="stylesheet" href="account-entry.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -27,8 +28,8 @@
 </nav>
 <!-- /exm:navigation -->
   <main id="main">
-    <section class="section">
-      <h1 class="section-title">My Account</h1>
+    <section class="section" id="account-page">
+      <h1 class="section-title" id="account-title">My Account</h1>
       <p id="account-status" role="status"></p>
       <noscript><p>Enable JavaScript to manage your EXM account.</p></noscript>
       <!-- exm:fixture -->
@@ -38,38 +39,72 @@
         <div id="preview-signin-buttons" class="buttons"></div>
       </section>
       <!-- /exm:fixture -->
-      <div id="account-access" class="platform-grid" hidden>
-        <section class="platform-card">
-          <h2>Sign in</h2>
+      <div id="account-access" class="account-entry" hidden>
+        <nav class="account-entry-nav" aria-label="Account options">
+          <a href="#sign-in" aria-current="true">Sign In</a>
+          <a href="#create-account">Create Account</a>
+        </nav>
+        <section class="account-entry-card" id="sign-in" aria-labelledby="sign-in-title" data-account-entry>
+          <h2 id="sign-in-title" tabindex="-1">Sign in</h2>
           <form class="form-shell" id="member-login" method="post">
             <div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" maxlength="254" autocomplete="username" required></div>
             <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div>
             <button class="btn" type="submit">Sign in</button>
           </form>
+          <p class="account-feedback" role="status"></p>
+          <p>Don’t have an account? <a href="#create-account">Sign up</a>.</p>
+          <details class="account-recovery" id="account-recovery" data-account-entry>
+            <summary>Need help signing in?</summary>
+            <p id="recovery-guidance">Use a saved recovery code to get a support reference. EXM verifies ownership before resetting your password.</p>
+            <form class="form-shell" id="member-recover" method="post">
+              <div class="field"><label for="recovery-username">Username</label><input id="recovery-username" name="username" minlength="3" maxlength="24" autocomplete="username" required></div>
+              <div class="field"><label for="recovery-code">Recovery code</label><input id="recovery-code" name="code" minlength="32" maxlength="32" autocomplete="off" spellcheck="false" required></div>
+              <button class="btn btn-dark" type="submit">Create support reference</button>
+            </form>
+            <p class="account-feedback" role="status"></p>
+            <p id="member-recovery-reference" hidden>Contact <a href="contact.html">EXM support</a> and share only this reference.
+              <strong id="recovery-reference-value"></strong>
+            </p>
+            <p><span id="recovery-no-code">Don’t have a code? </span><a href="contact.html">Contact EXM support</a>.</p>
+          </details>
         </section>
-        <section class="platform-card" id="public-signup" hidden>
-          <h2>Create an EXM account</h2>
-          <p>Members must be 13 or older. EXM uses your date of birth for this age check and does not save it. Supabase Auth uses your private email for sign-in and verification. Your profile starts private, and you choose whether to publish it. There are no direct messages.</p>
-          <form class="form-shell" id="public-signup-start" method="post">
-            <div class="field"><label for="public-signup-birth-date">Date of birth</label><input id="public-signup-birth-date" name="birthDate" type="date" min="1900-01-01" autocomplete="bday" required></div>
-            <div class="field"><label for="public-signup-email">Email for verification</label><input id="public-signup-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
-            <p><label><input name="privacyAccepted" type="checkbox" required> I understand how EXM uses this information and that public profiles are optional.</label></p>
-            <button class="btn" type="submit">Email my signup code</button>
-          </form>
-          <form class="form-shell" id="public-signup-verify" method="post" hidden>
-            <div class="field"><label for="public-signup-code">Code from your email</label><input id="public-signup-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6,10}" autocomplete="one-time-code" maxlength="10" required></div>
-            <button class="btn" type="submit">Verify email</button> <button class="btn btn-dark" id="public-signup-restart" type="button">Use a different email or resend</button>
-          </form>
-          <form class="form-shell" id="public-signup-finish" method="post" hidden>
-            <div class="field"><label for="public-signup-handle">Unique username</label><input id="public-signup-handle" name="username" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,23}" minlength="3" maxlength="24" autocomplete="username" aria-describedby="public-username-hint" required></div>
-            <p id="public-username-hint">Use 3–24 letters, digits, hyphens or underscores. Start with a letter or digit.</p>
-            <div class="field"><label for="public-signup-name">Display or stage name</label><input id="public-signup-name" name="displayName" maxlength="60" autocomplete="nickname" required></div>
-            <div class="field"><label for="public-signup-password">New password</label><input id="public-signup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div>
-            <div class="field"><label for="public-signup-confirm">Confirm new password</label><input id="public-signup-confirm" name="confirmPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div>
-            <button class="btn" type="submit">Finish creating account</button>
-          </form>
+        <section class="account-entry-card" id="create-account" aria-labelledby="create-account-title" data-account-entry hidden>
+          <h2 id="create-account-title" tabindex="-1">Create account</h2>
+          <p id="signup-unavailable">Public registration is coming soon.</p>
+          <div id="public-signup" hidden>
+            <form class="form-shell" id="public-signup-start" method="post">
+              <h3>Verify your email</h3>
+              <p>Members must be 13 or older. EXM checks your age and discards your date of birth. Your email stays private, and your profile starts private. EXM has no direct messages.</p>
+              <div class="field"><label for="public-signup-birth-date">Date of birth</label><input id="public-signup-birth-date" name="birthDate" type="date" min="1900-01-01" autocomplete="bday" required></div>
+              <div class="field"><label for="public-signup-email">Email</label><input id="public-signup-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
+              <label class="account-consent"><input name="privacyAccepted" type="checkbox" required> I understand how EXM uses this information and that public profiles are optional.</label>
+              <button class="btn" type="submit">Send verification code</button>
+            </form>
+            <form class="form-shell" id="public-signup-verify" method="post" hidden>
+              <h3>Enter your verification code</h3>
+              <p id="public-signup-code-help">If your email can be registered, you’ll receive a code. Check your spam folder if it doesn’t arrive.</p>
+              <div class="field"><label for="public-signup-code">Verification code</label><input id="public-signup-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6,10}" autocomplete="one-time-code" maxlength="10" aria-describedby="public-signup-code-help" required></div>
+              <button class="btn" type="submit">Verify code</button>
+              <button class="btn btn-dark" id="public-signup-restart" type="button">Change email or request a new code</button>
+            </form>
+            <form class="form-shell" id="public-signup-finish" method="post" hidden>
+              <h3>Finish your account</h3>
+              <div class="field"><label for="public-signup-handle">Unique username</label><input id="public-signup-handle" name="username" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,23}" minlength="3" maxlength="24" autocomplete="username" aria-describedby="public-username-hint" required></div>
+              <p id="public-username-hint">Use 3–24 letters, digits, hyphens or underscores. Start with a letter or digit.</p>
+              <div class="field"><label for="public-signup-name">Display or stage name</label><input id="public-signup-name" name="displayName" maxlength="60" autocomplete="nickname" required></div>
+              <div class="field"><label for="public-signup-password">New password</label><input id="public-signup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div>
+              <div class="field"><label for="public-signup-confirm">Confirm new password</label><input id="public-signup-confirm" name="confirmPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div>
+              <button class="btn" type="submit">Finish creating account</button>
+            </form>
+          </div>
+          <p class="account-feedback" role="status"></p>
+          <p>Already have an account? <a href="#sign-in">Sign in</a>.</p>
         </section>
-        <p><a class="text-link" href="https://www.instagram.com/exclusivemembrs/" rel="noopener noreferrer">Need help claiming your artist profile? DM @exclusivemembrs for assistance.</a></p>
+        <section class="account-claim" aria-labelledby="account-claim-title">
+          <h2 id="account-claim-title">Claim your EXM profile</h2>
+          <p>Already on the EXM roster? We’ll verify your identity and send a private invite before linking your profile.</p>
+          <a href="https://www.instagram.com/exclusivemembrs/" rel="noopener noreferrer">DM @exclusivemembrs to request a claim</a>
+        </section>
         <!-- exm:fixture -->
         <section class="platform-card" id="fixture-signup" hidden>
           <h2>Create a test account</h2>
@@ -83,18 +118,6 @@
           </form>
         </section>
         <!-- /exm:fixture -->
-        <section class="platform-card">
-          <h2>Account recovery</h2>
-          <p>Use a saved recovery code to create a support reference. EXM verifies account ownership through its Auth provider before a password reset.</p>
-          <form class="form-shell" id="member-recover" method="post">
-            <div class="field"><label for="recovery-username">Username</label><input id="recovery-username" name="username" minlength="3" maxlength="24" autocomplete="username" required></div>
-            <div class="field"><label for="recovery-code">Recovery code</label><input id="recovery-code" name="code" minlength="32" maxlength="32" autocomplete="off" spellcheck="false" required></div>
-            <button class="btn" type="submit">Create support reference</button>
-          </form>
-          <p id="member-recovery-reference" hidden>Contact <a href="contact.html">EXM support</a> with this reference. Share only the reference.
-            <strong id="recovery-reference-value"></strong>
-          </p>
-        </section>
       </div>
       <div id="member-dashboard" hidden>
         <section class="platform-card" id="member-codes" hidden>
