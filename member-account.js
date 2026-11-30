@@ -478,6 +478,71 @@
   });
 
   /* exm:fixture */
+  async function showOAuthOptions() {
+    const signInOptions = byId('oauth-sign-in');
+    const linkOptions = byId('oauth-link-account');
+    if (!signInOptions || !linkOptions) return;
+    const { code, data } = await request('oauth-options');
+    if (code !== 200 || !Array.isArray(data.providers)) return;
+    const linkForm = byId('oauth-link-form');
+    const password = byId('oauth-link-password');
+    const messages = {
+      unlinked: 'Sign in with your EXM password first, then connect this provider in Edit profile.',
+      failed: 'Provider sign-in could not be completed. Try again.',
+      linked: 'Provider connected. You can use it the next time you sign in.',
+      'link-unavailable': 'This provider could not be connected. Contact EXM support if you need help.',
+      'link-failed': 'Provider connection could not be completed. Try again.',
+    };
+    const result = accountParams.get('oauth');
+    for (const [action, section] of [['login', signInOptions], ['link', linkOptions]]) {
+      const list = section.querySelector('[data-oauth-buttons]');
+      const feedback = section.querySelector('[role="status"]');
+      async function start(event) {
+        event.preventDefault();
+        const button = action === 'link' ? event.submitter : event.currentTarget;
+        if (!button || list.querySelector(':disabled')) return;
+        for (const control of list.children) control.disabled = true;
+        feedback.textContent = '';
+        const body = { action, provider: button.value };
+        if (action === 'link') body.password = password.value;
+        try {
+          const start = await request('oauth-start', body);
+          if (start.code !== 200) {
+            feedback.textContent = start.data.error || 'This sign-in provider is unavailable.';
+            return;
+          }
+          const target = new URL(start.data.url);
+          const allowed = button.value === 'google'
+            ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://discord.com/oauth2/authorize';
+          if (target.origin + target.pathname !== allowed || target.username || target.password) throw new Error();
+          location.assign(target.href);
+        } catch {
+          feedback.textContent = 'This sign-in provider is unavailable. Try again.';
+        } finally {
+          if (action === 'link') password.value = '';
+          for (const control of list.children) control.disabled = false;
+        }
+      }
+      for (const name of ['google', 'discord']) {
+        if (!data.providers.includes(name)) continue;
+        const button = document.createElement('button');
+        button.type = action === 'link' ? 'submit' : 'button';
+        button.className = 'btn btn-dark';
+        button.value = name;
+        button.textContent = (action === 'link' ? 'Connect ' : 'Sign in with ') + (name === 'google' ? 'Google' : 'Discord');
+        if (action === 'login') button.addEventListener('click', start);
+        list.append(button);
+      }
+      section.hidden = !list.children.length;
+      if (action === 'link') linkForm.addEventListener('submit', start);
+      if (Object.hasOwn(messages, result) && (action === 'link') === result.startsWith('link')) {
+        feedback.textContent = messages[result];
+        if (action === 'link') linkOptions.open = true;
+      }
+    }
+  }
+  showOAuthOptions().catch(() => {});
+
   fetch('/api/preview/login').then(async response => {
     if (!response.ok) return;
     const { profiles } = await response.json();

@@ -7,7 +7,7 @@ const origin = 'https://account.exm.test';
 const dist = resolve(import.meta.dirname, '../dist');
 const inbox = 'rehearsal@example.test';
 
-async function openAccount({ query = '', rehearsal = false, mode = 'members' } = {}) {
+async function openAccount({ query = '', rehearsal = false, mode = 'members', oauth = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
   const calls = [];
   let signedIn = false;
@@ -22,13 +22,17 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members' } =
     if (!pathname.startsWith('/api/')) {
       const internal = ['/account.html', '/member-account.js', '/member-hub.html',
         '/member-platform.js', '/member-operations.js'].includes(pathname);
-      return route.fulfill({ path: resolve(dist, internal ? '__exm' : '.', pathname.slice(1)) });
+      return route.fulfill({ path: oauth ? resolve(dist, '../dist-preview', pathname.slice(1))
+        : resolve(dist, internal ? '__exm' : '.', pathname.slice(1)) });
     }
 
     const action = pathname.split('/').at(-1);
     const body = route.request().postDataJSON();
     calls.push({ action, body });
     const json = (status, data) => route.fulfill({ status, json: data });
+    if (pathname === '/api/preview/login') return json(404, {});
+    if (oauth && action === 'oauth-options') return json(200, { providers: ['google'] });
+    if (oauth && action === 'oauth-start') return json(200, { url: 'https://unexpected.example.test/oauth' });
     if (action === 'session') return signedIn ? json(200, { profile: {
       username: 'rehearsal', displayName: 'Rehearsal Member', bio: '', avatar: 'initials',
       links: [], discoverable: false, creativeRoles: [],
@@ -95,6 +99,20 @@ try {
   await off.page.getByText('Public registration is coming soon.').waitFor();
   assert.equal(await off.page.locator('#public-signup-start').isVisible(), false);
   assert.deepEqual(off.calls.map(call => call.action), ['session']);
+  let releaseAnonymousDashboard;
+  const pendingAnonymousDashboard = new Promise(resolve => { releaseAnonymousDashboard = resolve; });
+  await off.page.route('**/api/platform/dashboard', async route => {
+    await pendingAnonymousDashboard;
+    await route.fulfill({ status: 401, json: {} });
+  });
+  await off.page.goto(origin + '/member-hub.html');
+  await off.page.locator('#hub-status').getByText('Loading…', { exact: true }).waitFor();
+  assert.equal(await off.page.locator('#daily-check-in').isVisible(), false);
+  assert.equal(await off.page.locator('#member-xp').isVisible(), false);
+  releaseAnonymousDashboard();
+  await off.page.locator('#hub-signed-out').waitFor();
+  assert.equal(await off.page.locator('#daily-check-in').isVisible(), false);
+  assert.equal(await off.page.locator('#hub-my-profile').isVisible(), false);
   await off.page.close();
 
   const events = await openAccount({ mode: 'events' });
@@ -161,8 +179,17 @@ try {
   await privatePage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await privatePage.getByRole('heading', { name: 'Save your recovery codes' }).waitFor();
   assert.equal(await privatePage.getByRole('link', { name: 'Continue to Inventory' }).getAttribute('href'), 'member-hub.html#inventory');
+  let releaseDashboard;
+  const pendingDashboard = new Promise(resolve => { releaseDashboard = resolve; });
+  await privatePage.route('**/api/platform/dashboard', async route => {
+    await pendingDashboard;
+    await route.fallback();
+  });
   await privatePage.goto(origin + '/account.html');
   await privatePage.waitForURL(/member-hub\.html#dashboard$/);
+  await privatePage.locator('#hub-status').getByText('Loading…', { exact: true }).waitFor();
+  assert.equal(await privatePage.locator('#daily-check-in').isVisible(), false);
+  releaseDashboard();
   await privatePage.getByRole('heading', { name: 'Welcome, @rehearsal' }).waitFor();
   const nav = privatePage.getByRole('navigation', { name: 'Member hub', exact: true });
   assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Dashboard', 'Community', 'Rewards', 'My Profile']);
@@ -181,7 +208,25 @@ try {
   await privatePage.getByRole('heading', { name: 'Edit profile', exact: true, level: 1 }).waitFor();
   assert.equal(await privatePage.locator('#member-profile [name="discoverable"]').isChecked(), false);
   await privatePage.getByRole('link', { name: 'My Profile', exact: true }).waitFor();
-  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification, inventory handoff, signed-in dashboard, and private editor.');
+  assert.equal(await privatePage.locator('#oauth-link-account').count(), 0, 'Hosted build excludes OAuth controls.');
+  const oauthPreview = await openAccount({ oauth: true, query: '#edit-profile' });
+  const oauthPage = oauthPreview.page;
+  await oauthPage.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+  assert.equal(await oauthPage.getByRole('button', { name: 'Sign in with Discord' }).count(), 0);
+  assert.equal(await oauthPage.locator('#oauth-link-account').isVisible(), false);
+  await oauthPage.locator('#login-email').fill(inbox);
+  await oauthPage.locator('#login-password').fill('A local test password');
+  await oauthPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await oauthPage.getByText('Connect a sign-in provider', { exact: true }).click();
+  await oauthPage.getByLabel('Current EXM password').fill('A local test password');
+  await oauthPage.getByRole('button', { name: 'Connect Google' }).click();
+  await oauthPage.getByText('This sign-in provider is unavailable. Try again.', { exact: true }).waitFor();
+  assert.equal(await oauthPage.getByLabel('Current EXM password').inputValue(), '');
+  assert.equal(new URL(oauthPage.url()).origin, origin, 'An unexpected provider redirect is rejected.');
+  assert.deepEqual(oauthPreview.calls.find(call => call.action === 'oauth-start').body,
+    { action: 'link', provider: 'google', password: 'A local test password' });
+  await oauthPage.close();
+  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification, inventory handoff, dashboard authorization before rendering, private editor, and dev-only provider visibility and redirect validation.');
 } finally {
   await browser.close();
 }

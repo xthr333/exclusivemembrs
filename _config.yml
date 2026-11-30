@@ -3,6 +3,7 @@ exclude:
   - CODEX-FINISH-HANDOFF.md
   - CONNECTED-FIX-HANDOFF.md
   - RECOVERY-HANDOFF.md
+  - OAUTH-DEVELOPMENT.md
   - account.html
   - member.html
   - member-hub.html

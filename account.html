@@ -54,6 +54,12 @@
             <button class="btn" type="submit">Sign in</button>
           </form>
           <p class="account-feedback" role="status"></p>
+          <!-- exm:fixture -->
+          <section id="oauth-sign-in" hidden aria-label="Provider sign-in">
+            <div class="buttons" data-oauth-buttons></div>
+            <p class="account-feedback" role="status"></p>
+          </section>
+          <!-- /exm:fixture -->
           <p>Don’t have an account? <a href="#create-account">Sign up</a>.</p>
           <details class="account-recovery" id="account-recovery" data-account-entry>
             <summary>Need help signing in?</summary>
@@ -178,6 +184,17 @@
             <button class="btn" type="submit">Save profile</button>
             <p id="profile-save-status" role="status"></p>
           </form>
+          <!-- exm:fixture -->
+          <details class="account-recovery" id="oauth-link-account" hidden>
+            <summary>Connect a sign-in provider</summary>
+            <p>Confirm your EXM password, then select a provider to connect it to this account.</p>
+            <form class="form-shell" method="post" id="oauth-link-form">
+              <div class="field"><label for="oauth-link-password">Current EXM password</label><input id="oauth-link-password" type="password" autocomplete="current-password" maxlength="72" required></div>
+              <div class="buttons" data-oauth-buttons></div>
+            </form>
+            <p class="account-feedback" role="status"></p>
+          </details>
+          <!-- /exm:fixture -->
           <button class="btn btn-dark" id="member-logout" type="button">Sign out</button>
         </section>
       </div>
