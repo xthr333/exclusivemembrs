@@ -247,7 +247,7 @@ body::after{content:"";position:fixed;inset:0;z-index:999;pointer-events:none;ba
 .spotlight-track h3{overflow-wrap:anywhere}
 .event-links{display:flex;flex-wrap:wrap;gap:1.2rem;padding-block:1rem}
 .member-tour summary{cursor:pointer;min-height:44px;padding-block:.5rem}
-@media(max-width:550px){.navbar .brand span{display:none}.event-entry .welcome-stage{margin:.35rem auto;min-height:0}.event-entry .welcome-logo{max-width:20rem}.spotlight-track{grid-auto-columns:76%}}
+@media(max-width:550px){.event-entry .welcome-stage{margin:.35rem auto;min-height:0}.event-entry .welcome-logo{max-width:20rem}.spotlight-track{grid-auto-columns:76%}}
 .legacy-list{padding-inline-start:1.35rem}
 .legacy-list li{margin-block:.4rem}
 .legacy-table-wrap{overflow-x:auto;margin-block:1rem}
@@ -301,4 +301,22 @@ body::after{content:"";position:fixed;inset:0;z-index:999;pointer-events:none;ba
  .footer-links a{min-width:0;overflow-wrap:break-word}
  .hub-links{align-items:stretch}
  .hub-links a{justify-content:center}
+}
+
+.navbar .brand{min-height:44px}
+.navbar .nav-toggle{margin-inline-start:auto}
+.footer-navigation{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:1rem clamp(1.25rem,4vw,3rem);max-width:54rem;margin:1.5rem auto;text-align:start;
+}
+.footer-navigation h2{
+  margin:0;color:#f1f1f6;font:700 .9rem/1.45 var(--sans);letter-spacing:normal;
+}
+.footer-navigation .footer-links{display:grid;grid-template-columns:1fr;gap:0;margin:.25rem 0 0}
+.footer-navigation a{justify-self:start;text-align:start}
+@media(max-width:850px){
+  .navbar.nav-ready .nav-links.open{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem}
+}
+@media(max-width:550px){
+  .footer-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

@@ -55,8 +55,12 @@ try {
   assert.equal(await nav.getByRole('link', { name: 'ExclusiveMembrs home' }).getAttribute('href'), 'index.html');
   const menu = nav.getByRole('button', { name: 'Menu' });
   const navEvents = nav.getByRole('link', { name: 'Events', exact: true });
+  const account = nav.getByRole('link', { name: 'Account', exact: true });
+  assert.equal(await account.isVisible(), true, 'Account remains visible with the mobile menu closed.');
+  assert.ok((await account.boundingBox()).height >= 44);
   await menu.click();
   assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+  assert.equal(await nav.getByRole('link', { name: 'Announcements' }).isVisible(), true);
   await navEvents.focus();
   await page.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
@@ -73,6 +77,8 @@ try {
     await page.setViewportSize({ width, height });
     await page.goto(origin + '/');
     assert.equal(await logo.evaluate(node => getComputedStyle(node).animationName), 'none');
+    assert.equal(await page.getByRole('link', { name: 'Join EXM', exact: true }).getAttribute('href'),
+      'https://exclusivemembrs.com/account#create-account');
     for (const action of await page.locator('.event-entry-actions a').all()) {
       const box = await action.boundingBox();
       assert.ok(box && box.y + box.height <= height, 'Hero action fits at ' + width + '×' + height);
