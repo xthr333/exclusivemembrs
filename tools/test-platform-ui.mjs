@@ -273,6 +273,9 @@ try {
   });
   await noScript.route('**/*', serve);
   const fallback = await noScript.newPage();
+  await fallback.goto(origin + '/artists.html');
+  assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
+  assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
   const missing = await fallback.goto(origin + '/missing/nested/page');
   assert.equal(missing.status(), 404);
   const fallbackNav = fallback.getByRole('navigation', { name: 'Main navigation' });

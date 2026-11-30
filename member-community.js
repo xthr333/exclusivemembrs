@@ -125,7 +125,7 @@
       const profile = officialProfiles.get(card.dataset.rosterCard);
       const name = card.querySelector('.directory-profile').textContent.toLowerCase();
       const usernames = [card.dataset.rosterCard, profile?.username ?? ''];
-      const matchesQuery = name.includes(query.toLowerCase()) || usernames.some(username => username.includes(query.toLowerCase()));
+      const matchesQuery = name.includes(query) || usernames.some(username => username.includes(query));
       return matchesQuery && (!role || role === 'official' || card.dataset.creativeRole === role ||
         profile?.creativeRoles.includes(role));
     }
@@ -133,7 +133,7 @@
     async function load(append = false) {
       const request = ++requestNumber;
       if (!append) {
-        query = filters.elements.q.value.trim().replace(/^@/, '');
+        query = filters.elements.q.value.trim().replace(/^@/, '').toLowerCase();
         role = filters.elements.role.value;
         after = '';
         results.replaceChildren(...official.filter(rosterMatches));
@@ -171,6 +171,7 @@
     filters.addEventListener('submit', event => { event.preventDefault(); load(); });
     filters.elements.role.addEventListener('change', () => load());
     more.addEventListener('click', () => load(true));
+    filters.hidden = false;
     load();
   }
 
