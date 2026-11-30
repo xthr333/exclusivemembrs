@@ -74,8 +74,9 @@ const invite=fs.readFileSync(path.join(root,'config.js'),'utf8').match(/DISCORD_
 const season4=eventPage.match(/href="(https:[^"]+\/season-4)"/)[1];
 const hero=home.split('<div class="event-entry-actions">')[1].split('</div>')[0];
 const heroLinks=[...hero.matchAll(/<a\b[^>]*?href="([^"]+)"/g)].map(m=>m[1]);
-assert.deepEqual(heroLinks,['events.html',invite]);
+assert.deepEqual(heroLinks,['events.html','https://exclusivemembrs.com/account#create-account']);
 assert.ok(hero.includes('Explore Events'));
+assert.ok(hero.includes('Join EXM'));
 assert.ok(!home.includes(season4));
 const campaign = JSON.parse(fs.readFileSync(path.join(root,'content/featured-campaign.json'),'utf8'));
 assert.equal(campaign.actionUrl, season4);
@@ -99,12 +100,13 @@ for(const f of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){
  const prefix = f === '404.html' ? '/' : '';
  assert.deepEqual(primary, [
   [prefix+'events.html','Events'], [prefix+'artists.html','Community'],
-  [prefix+'media.html','Media'], [prefix+'shop.html','Shop'],
+  [prefix+'media.html','Media'], [prefix+'shop.html','Shop'], [prefix+'updates.html','Announcements'],
  ], f+' navigation');
  assert.ok(page.includes('src="'+prefix+'assets/brand/exm-logo.webp"'), f+' navigation mark');
  assert.ok(page.split('<footer>')[1].includes('href="'+prefix+'order-help.html"'), f+' order help location');
  assert.ok(!menu.includes('admin.html'),f+' no public admin link');
  assert.ok(page.split('<footer>')[1].includes('href="'+prefix+'divisions.html"'),f+' Divisions entry');
+ assert.ok(page.split('<footer>')[1].includes('href="'+invite+'"'),f+' Discord entry');
  for(const [href] of page.matchAll(/https:\/\/discord\.gg\/[A-Za-z0-9_-]+/g))assert.equal(href,invite,f+' Discord invite');
 }
 assert.ok(home.includes('assets/brand/exm-logo.webp'));
