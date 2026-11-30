@@ -340,7 +340,7 @@ try {
     await page.getByText('Profile saved.', { exact: true }).waitFor();
     await continueToRewards.click();
     await page.waitForURL(origin + '/member-hub.html#rewards');
-    await page.goto(origin + '/account.html?test-fixture=1');
+    await page.goto(origin + '/account.html?test-fixture=1#edit-profile');
     await page.getByText('@' + username, { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Display name', { exact: true }).inputValue(), 'Local browser profile');
     assert.equal(await page.locator('#member-codes').isVisible(), false);

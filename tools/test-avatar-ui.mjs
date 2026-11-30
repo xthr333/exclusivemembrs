@@ -23,7 +23,7 @@ try {
   assert.equal(signup.status(), 202, 'Preview-fixture signup');
   const page = await context.newPage();
   page.setDefaultTimeout(25000);
-  await page.goto(base + '/account');
+  await page.goto(base + '/account#edit-profile');
   const signIn = page.locator('#member-login');
   async function logIn() {
     await signIn.getByLabel('Email', { exact: true }).fill(email);
@@ -33,7 +33,7 @@ try {
   await logIn();
 
   const fileInput = page.getByLabel('Upload a profile photo');
-  const cameraInput = page.getByLabel('Or take a profile photo');
+  const cameraInput = page.getByLabel('Take a photo', { exact: true });
   const preview = page.locator('#profile-photo-preview');
   const photoStatus = page.locator('#profile-photo-status');
   const save = page.getByRole('button', { name: 'Save profile' });

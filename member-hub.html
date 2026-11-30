@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="fonts.css?v=20261108-browser">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="rollout.css">
+  <link rel="stylesheet" href="member-space.css">
   <link rel="stylesheet" href="browser.css?v=exm2">
 </head>
 <body>
@@ -27,20 +28,23 @@
 </nav>
 <!-- /exm:navigation -->
   <main id="main">
-    <section class="section platform-section">
-      <p class="kicker">EXCLUSIVEMEMBRS</p>
-      <h1 class="section-title">Member hub</h1>
-      <nav class="hub-links" aria-label="Member hub">
+    <section class="section platform-section member-space">
+      <h1 class="section-title">Member Hub</h1>
+      <nav class="hub-links member-primary" aria-label="Member hub">
         <a href="#dashboard" data-view="dashboard">Dashboard</a>
-        <a href="#feed" data-view="feed">Community feed</a>
-        <a href="events.html">Leaderboard</a>
-        <a href="#rewards" data-view="rewards">Rewards Shop</a>
-        <a href="#access" data-view="access">Access</a>
-        <a href="#privacy" data-view="privacy">Privacy</a>
-        <a href="#staff" data-view="staff" hidden>Staff tools</a>
+        <a href="#feed" data-view="feed">Community</a>
+        <a href="#rewards" data-view="rewards">Rewards</a>
         <a href="member.html?view=self" id="hub-my-profile" hidden>My Profile</a>
-        <a href="account.html">Member account</a>
       </nav>
+      <details class="member-tools">
+        <summary>Member tools</summary>
+        <nav class="hub-links" aria-label="Member tools">
+          <a href="events.html">Leaderboard</a>
+          <a href="#access" data-view="access">Access</a>
+          <a href="#privacy" data-view="privacy">Blocked members</a>
+          <a href="#staff" data-view="staff" hidden>Staff tools</a>
+        </nav>
+      </details>
       <noscript><p>Enable JavaScript for the member tools. <a href="artists.html">The public creator roster</a> is available.</p></noscript>
       <p id="hub-status" role="status">Loading member tools…</p>
       <div id="hub-signed-out" class="platform-card" hidden>
@@ -49,8 +53,30 @@
         <a class="btn" id="hub-sign-in" href="account.html">Sign in</a>
       </div>
       <section id="dashboard" data-panel="dashboard" hidden>
-        <div id="progress-card" class="platform-card">
-          <h2 id="member-welcome">Your progress</h2>
+        <div id="progress-card" class="platform-card member-overview">
+          <h2 id="member-welcome">Dashboard</h2>
+          <div class="member-metrics">
+            <div>
+              <p class="member-metric-label">Level</p>
+              <p id="member-level" class="member-metric-value"></p>
+              <p id="member-rank"></p>
+            </div>
+            <div>
+              <p class="member-metric-label">Lifetime XP</p>
+              <p id="member-xp" class="member-metric-value"></p>
+            </div>
+            <div>
+              <p class="member-metric-label">Rewards Points</p>
+              <p id="member-balance" class="member-metric-value"></p>
+            </div>
+          </div>
+          <progress id="member-progress" aria-label="Progress to the next level"></progress>
+          <p id="member-next-level"></p>
+          <div class="member-check-in">
+            <div><h3>Daily check-in</h3><p id="member-streak"></p><p>Resets at midnight UTC.</p></div>
+            <button class="btn" id="daily-check-in" type="button">Check in today</button>
+          </div>
+          <p id="member-completion"></p>
           <details class="member-tour">
             <summary>Show Me Around</summary>
             <ol>
@@ -60,24 +86,17 @@
               <li><a href="#rewards">Choose a reward</a>, then equip it from My inventory.</li>
             </ol>
           </details>
-          <p id="member-rank"></p>
-          <progress id="member-progress" aria-label="Progress to the next level"></progress>
-          <p id="member-next-level"></p>
-          <p id="member-balance"></p>
-          <p><span id="member-completion"></span> <a href="member.html?view=self">View Profile</a> · <a href="account.html#edit-profile">Edit Profile</a></p>
-          <p id="member-streak"></p>
-          <button class="btn" id="daily-check-in" type="button">Check in today</button>
-          <p>Check-ins reset at midnight UTC.</p>
         </div>
         <div class="platform-grid hub-grid">
-          <section class="platform-card"><h2>Active cosmetics</h2><div id="dashboard-cosmetics"></div><a class="text-link" href="#inventory">Open your inventory</a></section>
-          <section class="platform-card"><h2>EXM activity</h2><p><a href="events.html">Events and SongWars</a> · <a href="updates.html">Official announcements</a> · <a href="#rankings">Leaderboards</a></p><ul id="dashboard-official"></ul><ul id="followed-milestones"></ul></section>
-          <section class="platform-card"><h2>Recent transactions</h2><ul id="points-history"></ul></section>
+          <section class="platform-card member-activity"><h2>Recent activity</h2><ul id="points-history"></ul></section>
+          <div>
+            <details class="platform-card member-disclosure"><summary>Equipped cosmetics</summary><div id="dashboard-cosmetics"></div><a class="text-link" href="#inventory">Open inventory</a></details>
+            <details class="platform-card member-disclosure"><summary>Around EXM</summary><p><a href="events.html">Events</a> · <a href="updates.html">Announcements</a></p><ul id="dashboard-official"></ul><ul id="followed-milestones"></ul></details>
+          </div>
         </div>
       </section>
       <section id="feed" data-panel="feed" hidden>
         <h2>Community feed</h2>
-        <p>Share a short update about creative work. <a href="updates.html">Official EXM announcements</a></p>
         <form id="new-post" class="form-shell" method="post">
           <div class="field"><label for="post-text">Your update</label><textarea id="post-text" maxlength="800" required></textarea></div>
           <button class="btn" type="submit">Post update</button>
@@ -125,7 +144,7 @@
           <button class="btn btn-dark" id="catalog-switch" type="button" aria-pressed="true">Catalog</button>
           <button class="btn btn-dark" id="inventory-switch" type="button" aria-pressed="false">My inventory</button>
         </div>
-        <div class="hub-filters"><label for="reward-kind">Show</label><select id="reward-kind"><option value="all">All cosmetics</option><option value="frame">Profile frames</option><option value="banner">Profile banners</option><option value="badge">Collectible badges</option></select><a class="text-link" href="member.html?view=self">See my profile</a></div>
+        <div class="hub-filters"><label for="reward-kind">Show</label><select id="reward-kind"><option value="all">All cosmetics</option><option value="frame">Profile frames</option><option value="banner">Profile banners</option><option value="badge">Collectible badges</option></select></div>
         <p id="reward-count" role="status"></p>
         <div id="reward-items" class="platform-grid hub-grid"></div>
         <details id="more-rewards" class="platform-section" hidden>
@@ -148,7 +167,7 @@
           <p>Blocking removes follows and hides feed interactions between both accounts while signed in. Public profiles are still public.</p>
           <ul id="blocked-members"></ul>
           <button class="btn btn-dark" id="blocked-more" type="button" hidden>Show more blocked members</button>
-          <p><a class="text-link" href="account.html">Manage your profile visibility</a></p>
+          <p><a class="text-link" href="account.html#profile-visibility">Profile visibility</a></p>
         </div>
       </section>
       <section id="staff" data-panel="staff" hidden>

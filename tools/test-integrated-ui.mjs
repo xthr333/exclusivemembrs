@@ -19,8 +19,14 @@ async function pageFor(name, viewport = { width: 390, height: 762 }) {
   }
   return page;
 }
-const go = (page, name) => page.getByRole('navigation', { name: 'Member hub', exact: true })
-  .getByRole('link', { name, exact: true }).click();
+async function go(page, name) {
+  const secondary = ['Leaderboard', 'Staff tools'].includes(name);
+  if (secondary && (await page.locator('.member-tools').getAttribute('open')) === null) {
+    await page.getByText('Member tools', { exact: true }).click();
+  }
+  await page.getByRole('navigation', { name: secondary ? 'Member tools' : 'Member hub', exact: true })
+    .getByRole('link', { name, exact: true }).click();
+}
 function card(page, heading) {
   return page.locator('article').filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
 }
@@ -34,7 +40,7 @@ try {
   await shopGuest.context().close();
 
   const artist = await pageFor('artist');
-  await artist.goto(base + '/account');
+  await artist.goto(base + '/account#edit-profile');
   const photoInput = artist.getByLabel('Upload a profile photo');
   await photoInput.waitFor();
   const phoneJpeg = await artist.evaluate(() => {
@@ -71,7 +77,7 @@ try {
   if (await check.isVisible()) await check.click();
   await artist.getByRole('button', { name: 'Checked in today' }).waitFor();
   const rank = await artist.locator('#member-rank').textContent();
-  await go(artist, 'Rewards Shop');
+  await go(artist, 'Rewards');
   const reward = card(artist, 'Opening Night');
   await reward.waitFor();
   const redeem = reward.getByRole('button', { name: 'Redeem for 10 points' });
@@ -84,6 +90,7 @@ try {
   await go(artist, 'Dashboard');
   await artist.getByRole('heading', { name: 'Welcome, @preview-artist' }).waitFor();
   assert.equal(await artist.locator('#member-rank').textContent(), rank);
+  await artist.getByText('Equipped cosmetics', { exact: true }).click();
   await artist.locator('#dashboard-cosmetics').getByText('Opening Night', { exact: true }).waitFor();
 
   await go(artist, 'Leaderboard');
@@ -104,7 +111,7 @@ try {
   assert.equal(await artist.locator('.feed-body strong').count(), 0);
 
   const producer = await pageFor('producer');
-  await go(producer, 'Community feed');
+  await go(producer, 'Community');
   const item = producer.locator('article').filter({ hasText: update });
   await item.getByRole('button', { name: 'Like', exact: true }).click();
   await item.getByRole('button', { name: 'Unlike', exact: true }).waitFor();

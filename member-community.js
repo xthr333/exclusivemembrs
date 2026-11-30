@@ -214,10 +214,12 @@
           ? 'Your profile is visible in the public roster.'
           : 'Private profile · visible only to you.';
       }
-      byId('profile-founder').hidden = !profile.founder;
+      const founder = byId('profile-founder');
+      founder.hidden = !profile.founder;
       const rosterRole = byId('profile-roster-role');
       rosterRole.hidden = !['artist', 'producer'].includes(profile.rosterCategory);
       rosterRole.textContent = profile.rosterCategory === 'artist' ? 'EXM Artist' : 'EXM Producer';
+      byId('profile-affiliation').hidden = founder.hidden && rosterRole.hidden;
       const historyPanel = details.querySelector('[data-legacy-view="profile"]');
       historyPanel.dataset.person = profile.rosterHandle || '';
       document.dispatchEvent(new CustomEvent('exm:profile', { detail: { username, isSelf: profile.isSelf, publiclyVisible: profile.publiclyVisible } }));
