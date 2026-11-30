@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="rollout.css">
   <link rel="stylesheet" href="browser.css?v=exm2">
+  <link rel="stylesheet" href="events-leaderboard.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -29,33 +30,32 @@
   <a class="account-utility" href="https://exclusivemembrs.com/account">Account</a>
 </nav>
 <!-- /exm:navigation -->
-  <main id="main">
-    <section class="section platform-section">
-      <p class="kicker">SONGWARS</p>
-      <h1 class="section-title">Hall of Fame</h1>
-      <p><a href="events.html#results">Explore the SongWars Legacy archive</a> · <a href="events.html">Legacy standings</a></p>
-      <div class="platform-grid hub-grid">
-        <article class="platform-card" id="season-iii">
-          <p class="kicker">Season III · Double Impact · Duo</p>
-          <h2>BallHogs</h2>
-          <p><a href="1ilriskk.html">LR</a> and <a href="mayo.html">Mayo_</a> defeated Yopz 46–39.5 in the championship.</p>
-          <p><span class="champion-mark">SongWars Champion</span></p>
-          <a class="text-link" href="events.html#round-final">Season III final</a>
-        </article>
-        <article class="platform-card" id="season-ii">
-          <p class="kicker">Season II</p>
-          <h2><a href="bitchyounotayop.html">BitchYouNotAYop</a></h2>
-          <p><span class="champion-mark">SongWars Champion</span></p>
-          <a class="text-link" href="events.html#songwars-history">SongWars archive</a>
-        </article>
-        <article class="platform-card" id="season-i">
-          <p class="kicker">Season I</p>
-          <h2><a href="mayo.html">Mayo_</a></h2>
-          <p>Archive listing</p>
-          <a class="text-link" href="events.html#songwars-history">SongWars archive</a>
-        </article>
-      </div>
-    </section>
+  <main id="main" class="events-shell">
+    <nav class="events-nav" aria-label="SongWars">
+      <a href="events.html#leaderboard">Standings</a>
+      <a href="events.html#results">Results</a>
+      <a href="hall-of-fame.html" aria-current="page">Hall of Fame</a>
+    </nav>
+    <header class="events-titlebar">
+      <div><p class="events-eyebrow">SongWars</p><h1>Hall of Fame</h1></div>
+    </header>
+    <div class="events-result-list">
+      <article class="events-result" id="season-iii">
+        <p class="events-season">Season III · Double Impact</p>
+        <h2>BallHogs</h2>
+        <p><a href="1ilriskk.html">LR</a> and <a href="mayo.html">Mayo_</a> defeated Yopz 46–39.5.</p>
+        <a class="events-minor" href="events.html#round-final">Final result</a>
+      </article>
+      <article class="events-result" id="season-ii">
+        <p class="events-season">Season II · Champion</p>
+        <h2><a href="bitchyounotayop.html">BitchYouNotAYop</a></h2>
+      </article>
+      <article class="events-result" id="season-i">
+        <p class="events-season">Season I</p>
+        <h2><a href="mayo.html">Mayo_</a></h2>
+        <p>Archive listing</p>
+      </article>
+    </div>
     <!-- exm:preview <section id="preview-champions" class="section platform-section" hidden>
       <h2 class="section-title">Local test finals</h2>
       <p>These records demonstrate scoring and corrections for synthetic events in the isolated preview.</p>

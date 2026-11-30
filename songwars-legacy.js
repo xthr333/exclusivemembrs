@@ -26,9 +26,30 @@ function leaderboard(target, data) {
     const path = publicRoutes.get(id);
     return path && /^[a-z0-9-]+\.html$/.test(path) ? path : legacyHref(id);
   };
+  const applyPublicProfile = anchor => {
+    const id = anchor.dataset.artistId;
+    const username = publicProfiles.get(id);
+    anchor.href = artistHref(id);
+    if (!username) return;
+    const avatar = anchor.querySelector('.events-avatar');
+    const photo = el('img');
+    photo.alt = '';
+    photo.width = photo.height = 40;
+    photo.loading = 'lazy';
+    photo.decoding = 'async';
+    photo.addEventListener('load', () => avatar.classList.add('has-photo'), { once: true });
+    photo.addEventListener('error', () => photo.remove(), { once: true });
+    photo.src = '/api/members/avatar?username=' + encodeURIComponent(username);
+    avatar.append(photo);
+  };
   const artistLink = (id, name) => {
-    const anchor = link(name, artistHref(id), 'events-artist-name');
+    const anchor = el('a', null, 'events-artist');
     anchor.dataset.artistId = id;
+    const avatar = el('span', null, 'events-avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.append(el('span', name.slice(0, 2).toUpperCase()));
+    anchor.append(avatar, el('span', name, 'events-artist-name'));
+    applyPublicProfile(anchor);
     return anchor;
   };
   let selected = tabs[0];
@@ -45,9 +66,7 @@ function leaderboard(target, data) {
         const roster = el('article', null, 'events-result');
         roster.append(el('h3', 'Meet the producers'));
         for (const producer of discovery) {
-          const profile = el('p');
-          profile.append(artistLink(producer.id, producer.name), ' · EXM Producer');
-          roster.append(profile);
+          roster.append(artistLink(producer.id, producer.name));
         }
         roster.append(link('Browse the EXM roster', 'artists.html', 'text-link'));
         panel.append(roster);
@@ -62,6 +81,7 @@ function leaderboard(target, data) {
     const header = table.createTHead().insertRow();
     for (const label of ['Rank', category === 'artists' ? 'Artist' : 'Producer', 'Titles', 'Wins']) {
       const cell = el('th', label);
+      if (label === 'Titles') cell.setAttribute('aria-label', 'Championships');
       cell.scope = 'col';
       header.append(cell);
     }
@@ -69,15 +89,8 @@ function leaderboard(target, data) {
     for (const artist of ranked) {
       const row = body.insertRow();
       row.dataset.rank = String(artist.rank);
-      row.insertCell().textContent = String(artist.rank);
-      const avatar = el('span', artist.name.slice(0, 2).toUpperCase(), 'events-avatar');
-      avatar.setAttribute('aria-hidden', 'true');
-      const identity = el('span');
-      identity.append(artistLink(artist.id, artist.name));
-      const artistCell = row.insertCell();
-      const artistLayout = el('div', null, 'events-artist');
-      artistLayout.append(avatar, identity);
-      artistCell.append(artistLayout);
+      row.insertCell().append(el('span', String(artist.rank), 'events-place'));
+      row.insertCell().append(artistLink(artist.id, artist.name));
       row.insertCell().textContent = String(artist.titles);
       row.insertCell().textContent = artist.wins ?? '—';
     }
@@ -118,7 +131,7 @@ function leaderboard(target, data) {
         }
       }
       for (const name of panel.querySelectorAll('[data-artist-id]')) {
-        name.href = artistHref(name.dataset.artistId);
+        applyPublicProfile(name);
       }
     }).catch(() => {});
   }
@@ -138,16 +151,19 @@ function renderResults(target, data) {
   target.replaceChildren();
   for (const result of data.results) {
     const row = el('article', null, 'events-result');
-    row.append(el('h3', result.label));
+    row.append(el('h2', result.label));
     if (result.finalScore) {
       row.id = 'double-impact';
-      row.append(el('p', [result.winner, result.artists.join(' + '), result.finalScore.join('–')].join(' • ')));
+      const outcome = el('p', null, 'events-outcome');
+      outcome.append(el('span', result.winner + ' · ' + result.artists.join(' + ')),
+        el('span', 'Final ' + result.finalScore.join('–'), 'events-final-score'));
+      row.append(outcome);
       const bracket = el('details', null, 'events-bracket');
       bracket.append(el('summary', 'View bracket'));
       for (const [stage, id] of Object.entries(roundIds)) {
         const round = el('section');
         round.id = id;
-        round.append(el('h4', stage));
+        round.append(el('h3', stage));
         const matches = el('ul', null, 'events-matches');
         for (const match of data.brackets.filter(bout => bout.stage === stage)) {
           const score = publishedScore(match);
@@ -182,9 +198,7 @@ function events(target, data) {
     standings.hidden = isResults;
     results.hidden = !isResults;
     target.querySelector('#events-title').textContent = isResults ? 'Results' : 'Leaderboard';
-    target.querySelector('#events-eyebrow').textContent = isResults ? 'SongWars' : 'SongWars Competition';
     target.querySelector('#events-filters').hidden = isResults;
-    target.querySelector('#hall-link').hidden = !isResults;
     standingsLink.toggleAttribute('aria-current', !isResults);
     resultsLink.toggleAttribute('aria-current', isResults);
     (isResults ? resultsLink : standingsLink).setAttribute('aria-current', 'location');
