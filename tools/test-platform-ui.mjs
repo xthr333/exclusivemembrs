@@ -101,6 +101,12 @@ try {
   assert.match(await legacySection.locator('tr[data-rank="2"]').innerText(), /BitchYouNotAYop/);
   assert.match(await legacySection.locator('tr[data-rank="3"]').innerText(), /LR/);
   assert.equal(await legacySection.getByRole('columnheader', { name: 'Judge Score' }).count(), 0);
+  assert.equal(await legacySection.getByRole('columnheader', { name: 'Championships' }).count(), 1);
+  const methodology = legacySection.locator('.events-explainer');
+  assert.equal(await methodology.getAttribute('open'), null);
+  await methodology.getByText('How rankings work').click();
+  await methodology.getByText(/XP and Rewards Points/).waitFor();
+  await methodology.getByText('How rankings work').click();
   assert.equal(await page.locator('#results').isVisible(), false);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -125,13 +131,18 @@ try {
   await page.goto(origin + '/legacy.html#legacy-bracket');
   await page.getByText('Judge Score 46–39.5 / 50', { exact: true }).waitFor();
   assert.equal(await page.locator('.events-bracket li').count(), 13);
-  assert.equal(await page.getByText('BallHogs • Mayo_ + LR • 46–39.5').count(), 1);
+  assert.equal(await page.getByText('BallHogs · Mayo_ + LR', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('Final 46–39.5', { exact: true }).count(), 1);
   assert.equal(await page.getByText('Winner — Mayo_', { exact: true }).count(), 1);
   assert.equal(await page.getByText('Archive listing — Mayo_', { exact: true }).count(), 1);
   await page.getByRole('link', { name: 'Standings', exact: true }).click();
   await page.getByRole('heading', { name: 'Leaderboard' }).waitFor();
   await page.goBack();
   await page.getByRole('heading', { name: 'Results', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Hall of Fame', exact: true }).click();
+  await page.getByRole('heading', { name: 'Hall of Fame', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Final result', exact: true }).click();
+  await page.getByText('Judge Score 46–39.5 / 50', { exact: true }).waitFor();
   await page.goto(origin + '/index.html#songwars');
   await page.waitForURL(origin + '/events.html#featured-event');
 
@@ -142,10 +153,14 @@ try {
     { handle: 'mayo_', linked: true },
     { handle: '1ilriskk', linked: false },
   ] } }));
+  await linkedStandings.route('**/api/members/avatar?username=verified-rehearsal',
+    route => route.fulfill({ path: resolve(root, 'assets/brand/exm-logo.webp') }));
   await linkedStandings.goto(origin + '/events.html');
   const linkedPanel = linkedStandings.locator('#leaderboard');
   await linkedPanel.locator('a[href="member.html?username=verified-rehearsal"]').waitFor();
+  await linkedPanel.locator('a[href="member.html?username=verified-rehearsal"] .has-photo img').waitFor();
   assert.equal(await linkedPanel.getByRole('link', { name: 'Mayo_', exact: true }).getAttribute('href'), 'mayo.html');
+  assert.equal(await linkedPanel.getByRole('link', { name: 'Mayo_', exact: true }).locator('img').count(), 0);
   assert.equal(await linkedPanel.getByRole('link', { name: 'LR', exact: true }).getAttribute('href'), '1ilriskk.html');
   assert.equal(await linkedPanel.getByRole('link', { name: 'Wasi', exact: true }).getAttribute('href'), 'legacy.html?artist=wasi');
   await linkedStandings.goto(origin + '/legacy.html?artist=mayo_');

@@ -21,34 +21,33 @@
   <nav class="events-nav" aria-label="EXM Events">
     <a href="#leaderboard" aria-current="location">Standings</a>
     <a href="#results">Results</a>
+    <a href="hall-of-fame.html">Hall of Fame</a>
     <!-- exm:preview <a href="member-hub.html#rewards">Rewards Shop</a> -->
     <a id="featured-event" href="https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4">SongWars IV interest</a>
   </nav>
   <header class="events-titlebar">
-      <div><p class="events-eyebrow" id="events-eyebrow">SongWars Competition</p><h1 id="events-title">Leaderboard</h1></div>
-      <a class="events-minor" id="hall-link" href="hall-of-fame.html" hidden>Hall of Fame</a>
+      <div><p class="events-eyebrow">SongWars</p><h1 id="events-title">Leaderboard</h1></div>
       <div class="events-filters" id="events-filters">
         <div class="events-tabs" role="tablist" aria-label="Leaderboard category">
           <button type="button" role="tab" id="legacy-artist-tab" aria-controls="legacy-scores" aria-selected="true" data-category="artists">Artists</button>
           <button type="button" role="tab" id="legacy-producer-tab" aria-controls="legacy-scores" aria-selected="false" tabindex="-1" data-category="producers">Producers</button>
         </div>
-        <label><span class="events-sr">Competition period</span><select id="legacy-period"><option value="all">All-Time</option><option value="s3">Season III</option><option value="s2">Season II</option></select></label>
+        <label class="events-period"><span aria-hidden="true">Period</span><select id="legacy-period" aria-label="Competition period"><option value="all">All-Time</option><option value="s3">Season III</option><option value="s2">Season II</option></select></label>
       </div>
   </header>
   <section id="leaderboard" aria-labelledby="events-title">
-    <details class="events-explainer">
-      <summary>How rankings work</summary>
-      <p>Verified championships come first, followed by recorded battle wins and the best documented round reached. Identical records share a rank. Each credited member of a duo carries the team’s verified results.</p>
-      <p>Titles include the published Pilot, Pre-production and season winners. Battle wins count recorded played matches only; earlier missing match scores are not invented. A dash means unavailable.</p>
-      <p>Battle totals cover available match records, not a complete career history. XP and spendable Rewards Points never change this competition ranking.</p>
-    </details>
     <div id="legacy-scores" role="tabpanel" aria-labelledby="legacy-artist-tab" tabindex="0" aria-live="polite">
       <p class="events-empty">Loading standings…</p>
     </div>
+    <details class="events-explainer">
+      <summary>How rankings work</summary>
+      <p>Championships come first, then recorded battle wins, then the best documented round. Tied records share a rank. Both artists in a duo receive the verified team result.</p>
+      <p>Titles include published winners from pre-production, the Pilot, and numbered seasons. Wins cover documented matches. A dash means a win total is unavailable. XP and Rewards Points do not affect rankings.</p>
+    </details>
     <noscript><p>Enable JavaScript to filter standings. <a href="hall-of-fame.html">SongWars winners</a></p></noscript>
   </section>
   <section id="results" aria-labelledby="events-title" hidden>
-    <div id="recent-results" data-deep-links="double-impact bracket round-quarters round-semis round-final songwars-history"><p class="events-empty">Loading results…</p></div>
+    <div id="recent-results" class="events-result-list" data-deep-links="double-impact bracket round-quarters round-semis round-final songwars-history"><p class="events-empty">Loading results…</p></div>
     <aside class="events-interest">
       <h3>SongWars IV · Free For All</h3>
       <p>Interest is open for solo artists and first-time SongWars judges. The interest form does not reserve a bracket spot. Winner gets a prize.</p>
