@@ -291,7 +291,9 @@ try {
   assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
   assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
   await fallback.goto(origin + '/updates.html');
-  await fallback.getByText('Enable JavaScript to view recent announcements.', { exact: false }).waitFor();
+  const noScriptUpdates = fallback.locator('noscript .system-message');
+  assert.equal(await noScriptUpdates.isVisible(), true);
+  assert.match(await noScriptUpdates.innerText(), /Enable JavaScript to view recent announcements/);
   const missing = await fallback.goto(origin + '/missing/nested/page');
   assert.equal(missing.status(), 404);
   const fallbackNav = fallback.getByRole('navigation', { name: 'Main navigation' });
