@@ -11,18 +11,18 @@
   const codes = byId('member-codes');
   const codesList = byId('member-codes-list');
   const recoveryReference = byId('member-recovery-reference');
-  const rosterBadges = byId('account-roster-badges');
-  const hosted = Boolean(window.EXMHostedMode);
+  const accountTitle = byId('account-title');
   const accountParams = new URLSearchParams(location.search);
   const nextView = accountParams.get('next');
   const signupRehearsal = window.EXMSignupRehearsal === true && accountParams.get('signup') === 'rehearsal';
   const rewardsDestination = 'member-hub.html#' + (nextView === 'inventory' ? 'inventory' : 'rewards');
   const returnToRewards = window.EXMHostedMode !== 'events' &&
     ['rewards', 'inventory'].includes(nextView);
-  const continueRewards = byId('account-continue-rewards');
-  if (nextView === 'inventory') {
-    continueRewards.href = rewardsDestination;
-    continueRewards.textContent = 'Continue to Inventory';
+  const memberDestination = returnToRewards ? rewardsDestination : 'member-hub.html#dashboard';
+  const continueToMemberHub = byId('account-continue-rewards');
+  if (returnToRewards) {
+    continueToMemberHub.href = rewardsDestination;
+    continueToMemberHub.textContent = nextView === 'inventory' ? 'Continue to Inventory' : 'Continue to Rewards Shop';
   }
   const photo = byId('profile-photo');
   const camera = byId('profile-camera');
@@ -186,7 +186,8 @@
     dashboard.hidden = true;
     codesList.replaceChildren();
     codes.hidden = true;
-    continueRewards.hidden = true;
+    continueToMemberHub.hidden = true;
+    accountTitle.textContent = 'My Account';
     ++photoVersion;
     preparingPhoto = false;
     saveButton.disabled = false;
@@ -197,8 +198,6 @@
     photoPreview.removeAttribute('src');
     photoPreview.hidden = true;
     photoStatus.textContent = '';
-    rosterBadges.replaceChildren();
-    rosterBadges.hidden = true;
   }
 
   function showAccountEntry(focusHeading = false) {
@@ -224,35 +223,21 @@
     if (!access.hidden) showAccountEntry(true);
   });
 
-  async function showRosterBadges(username) {
-    rosterBadges.replaceChildren();
-    rosterBadges.hidden = true;
-    if (!hosted) return;
-    const { code, data } = await request('roster-credits');
-    if (code !== 200 || dashboard.hidden || byId('account-handle').textContent !== '@' + username) return;
-    const entry = data.entries.find(candidate => candidate.linked && candidate.handle === username);
-    if (!entry) return;
-    const labels = [
-      ...(entry.founder ? ['Founder'] : []),
-      ...(entry.category === 'artist' ? ['EXM Artist'] : entry.category === 'producer' ? ['EXM Producer'] : []),
-      ...entry.titles.map(title => 'SongWars champion · ' + title.title),
-    ];
-    for (const label of labels) {
-      const badge = document.createElement('span');
-      badge.className = label === 'Founder' ? 'champion-mark founder-mark' : 'champion-mark';
-      badge.textContent = label;
-      rosterBadges.append(badge, ' ');
-    }
-    rosterBadges.hidden = labels.length === 0;
-  }
-
   async function showSession() {
     const { code, data } = await request('session');
     if (code === 401) {
       showAccess();
-      return false;
+      return;
     }
     if (code !== 200 || !data.profile) throw new Error('Member API unavailable');
+    const editorAnchor = ['#edit-profile', '#profile-visibility'].includes(location.hash);
+    if (returnToRewards || !editorAnchor) {
+      if (codes.hidden) {
+        location.replace(memberDestination);
+        return;
+      }
+      continueToMemberHub.hidden = false;
+    }
     const account = data.profile;
     profile.elements.displayName.value = account.displayName;
     profile.elements.bio.value = account.bio;
@@ -275,11 +260,10 @@
     access.hidden = true;
     accountPage.classList.remove('is-signed-out');
     dashboard.hidden = false;
-    if (['#edit-profile', '#profile-visibility'].includes(location.hash)) {
+    accountTitle.textContent = 'Edit profile';
+    if (editorAnchor && codes.hidden) {
       byId(location.hash.slice(1)).scrollIntoView();
     }
-    showRosterBadges(account.username).catch(() => {});
-    return true;
   }
 
   function onSubmit(form, handle) {
@@ -434,10 +418,7 @@
       return item;
     });
     codesList.replaceChildren(...items);
-    if (await showSession() && returnToRewards) {
-      if (items.length) continueRewards.hidden = false;
-      else location.replace(rewardsDestination);
-    }
+    await showSession();
   });
 
   if (window.EXMHostedMode === 'events') {
@@ -531,7 +512,5 @@
     byId('fixture-signup').hidden = false;
   }
   /* /exm:fixture */
-  showSession().then(signedIn => {
-    if (signedIn && returnToRewards && codes.hidden) location.replace(rewardsDestination);
-  }).catch(() => { status.textContent = 'Member accounts are temporarily unavailable.'; });
+  showSession().catch(() => { status.textContent = 'Member accounts are temporarily unavailable.'; });
 })();

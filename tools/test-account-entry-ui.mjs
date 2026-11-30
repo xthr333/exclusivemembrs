@@ -20,7 +20,8 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members' } =
       });
     }
     if (!pathname.startsWith('/api/')) {
-      const internal = pathname === '/account.html' || pathname === '/member-account.js';
+      const internal = ['/account.html', '/member-account.js', '/member-hub.html',
+        '/member-platform.js', '/member-operations.js'].includes(pathname);
       return route.fulfill({ path: resolve(dist, internal ? '__exm' : '.', pathname.slice(1)) });
     }
 
@@ -32,6 +33,12 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members' } =
       username: 'rehearsal', displayName: 'Rehearsal Member', bio: '', avatar: 'initials',
       links: [], discoverable: false, creativeRoles: [],
     } }) : json(401, {});
+    if (pathname === '/api/platform/dashboard') return json(200, {
+      username: 'rehearsal', rank: 'New Member', level: 2, xp: 125, points: 15,
+      profileComplete: true, upcoming: [], announcements: [], streak: 1, nextLevelXp: 200,
+      levelFloor: 100, checkedIn: false, equipped: {}, milestones: [], roles: [],
+      history: [{ activity: 'check_in', points: 5, xp: 5, occurred_at: '2026-11-30T00:00:00Z' }],
+    });
     if (action === 'login' && body.email !== inbox) return json(401, { error: 'Email or password is incorrect.' });
     if (action === 'login') {
       signedIn = true;
@@ -154,7 +161,27 @@ try {
   await privatePage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await privatePage.getByRole('heading', { name: 'Save your recovery codes' }).waitFor();
   assert.equal(await privatePage.getByRole('link', { name: 'Continue to Inventory' }).getAttribute('href'), 'member-hub.html#inventory');
-  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification and inventory handoff.');
+  await privatePage.goto(origin + '/account.html');
+  await privatePage.waitForURL(/member-hub\.html#dashboard$/);
+  await privatePage.getByRole('heading', { name: 'Welcome, @rehearsal' }).waitFor();
+  const nav = privatePage.getByRole('navigation', { name: 'Member hub', exact: true });
+  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Dashboard', 'Community', 'Rewards', 'My Profile']);
+  for (const [id, expected] of [['member-level', '2'], ['member-xp', '125'], ['member-balance', '15']]) {
+    assert.equal((await privatePage.locator('#' + id).innerText()).trim(), expected);
+  }
+  await privatePage.getByRole('button', { name: 'Check in today' }).waitFor();
+  await privatePage.getByRole('heading', { name: 'Recent activity' }).waitFor();
+  for (const width of [320, 390, 1280]) {
+    await privatePage.setViewportSize({ width, height: 720 });
+    assert.equal(await privatePage.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  await privatePage.getByText('Member tools', { exact: true }).press('Enter');
+  assert.equal(await privatePage.getByRole('link', { name: 'Staff tools' }).isVisible(), false);
+  await privatePage.goto(origin + '/account.html#profile-visibility');
+  await privatePage.getByRole('heading', { name: 'Edit profile', exact: true, level: 1 }).waitFor();
+  assert.equal(await privatePage.locator('#member-profile [name="discoverable"]').isChecked(), false);
+  await privatePage.getByRole('link', { name: 'My Profile', exact: true }).waitFor();
+  console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification, inventory handoff, signed-in dashboard, and private editor.');
 } finally {
   await browser.close();
 }

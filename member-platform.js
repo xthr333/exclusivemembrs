@@ -96,7 +96,11 @@
           publicProgress.append(next, el('p', fmt(data.xp) + ' lifetime XP · ' +
             fmt(Math.max(0, data.nextLevelXp - data.xp)) + ' XP to next level'));
         } else publicProgress.append(el('p', fmt(data.xp) + ' lifetime XP'));
-        if (data.equipped?.badge) publicProgress.append(sample(data.equipped.badge, 'badge'));
+        if (data.equipped?.badge) {
+          const equipped = el('div', null, 'profile-equipped-badge');
+          equipped.append(el('p', 'Equipped cosmetic'), sample(data.equipped.badge, 'badge'));
+          publicProgress.append(equipped);
+        }
         publicProgress.hidden = false;
       } catch (error) {
         if (request !== latestProgressRequest || error.status === 404) return;
@@ -171,9 +175,11 @@
 
   function showDashboard(data) {
     byId('member-welcome').textContent = 'Welcome, @' + data.username;
-    byId('member-rank').textContent = data.rank + ' · Level ' + data.level + ' · ' + fmt(data.xp) + ' lifetime XP';
-    byId('member-balance').textContent = fmt(data.points) + ' spendable points';
-    byId('member-completion').textContent = data.profileComplete ? 'Profile complete.' : 'Add a display name, bio and one creative role to complete your profile.';
+    byId('member-level').textContent = fmt(data.level);
+    byId('member-rank').textContent = data.rank;
+    byId('member-xp').textContent = fmt(data.xp);
+    byId('member-balance').textContent = fmt(data.points);
+    byId('member-completion').textContent = data.profileComplete ? '' : 'Complete your profile with a bio and a creative role.';
     const official = data.upcoming.map(item => {
       const line = el('li');
       const link = el('a', item.name);
@@ -557,6 +563,7 @@
     });
     status.textContent = 'Loading…';
     retry.hidden = true;
+    if (['access', 'privacy', 'staff'].includes(view)) document.querySelector('.member-tools').open = true;
     try {
       if (view === 'dashboard') {
         const data = await api('dashboard');
