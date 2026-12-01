@@ -7,6 +7,23 @@ const worker=JSON.parse(fs.readFileSync(path.join(root,'wrangler.jsonc'),'utf8')
 assert.equal(worker.name,'exm');
 assert.deepEqual(worker.routes.map(r=>r.pattern).sort(),['exclusivemembrs.com','www.exclusivemembrs.com']);
 assert.ok(worker.routes.every(r=>r.custom_domain===true));
+assert.deepEqual(worker.previews.vars, {
+  EXM_MEMBER_MODE: 'off',
+  EXM_MEMBER_RELEASE: 'off',
+  EXM_MEMBER_AUTH_URL: 'https://exm-preview.invalid/auth/v1',
+  EXM_MEMBER_DATA_URL: 'https://exm-preview.invalid/rest/v1',
+  EXM_MEMBER_ANON_KEY: 'preview-disabled',
+});
+const publicConfig = fs.readFileSync(path.join(root, 'config.js'), 'utf8');
+for (const [hostname, live] of [['exclusivemembrs.com', true], ['www.exclusivemembrs.com', true],
+  ['xthr333.github.io', true], ['pr-28.exm.example.workers.dev', false], ['localhost', false]]) {
+  const window = {};
+  vm.runInNewContext(publicConfig, {
+    window, location: { hostname }, document: { readyState: 'loading', addEventListener() {} },
+  });
+  assert.equal(window.EXM_CONFIG.SUPABASE_URL, live ? new URL(worker.vars.EXM_MEMBER_AUTH_URL).origin : '');
+  assert.equal(Boolean(window.EXM_CONFIG.SUPABASE_PUBLISHABLE_KEY), live);
+}
 const source=fs.readFileSync(path.join(root,'script.js'),'utf8');
 const context={window:{EXM_CONFIG:{}},document:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener:()=>{}},matchMedia:()=>({matches:true}),location:{pathname:'/'},console};
 vm.createContext(context);
