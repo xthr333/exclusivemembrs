@@ -423,6 +423,59 @@
     return card;
   }
 
+  function rosterClaims() {
+    const claims = el('article', null, 'platform-card');
+    claims.append(el('h3', 'Verified roster claims'),
+      el('p', 'Verify the artist using a trusted contact before approving. After approval, send a Supabase invitation for a new account or issue a code for an existing account. Link ownership after the artist completes their invitation.'));
+    const results = el('div');
+    async function refresh() {
+      const { items } = await api('roster_claim_queue');
+      const cards = items.map(item => {
+        const card = el('section', null, 'platform-card');
+        card.append(el('h4', '@' + item.handle + ' · ' + pretty(item.status)),
+          el('p', item.email), el('p', item.evidence), el('p', date(item.created_at)));
+        const buttons = [];
+        if (item.status === 'pending') buttons.push(['approve', 'Approve verified request']);
+        if (item.status === 'approved') {
+          if (item.invitation_accepted_at) card.append(el('p', 'Existing account invitation accepted.'));
+          if (!item.invitation_expires_at || item.invitation_accepted_at) buttons.push(['link', 'Link signed-in artist']);
+          if (!item.invitation_accepted_at) {
+            const label = el('label', 'Private code. Send only to the verified artist.');
+            const code = el('input');
+            code.readOnly = true;
+            code.autocomplete = 'off';
+            label.append(code);
+            label.hidden = true;
+            const issue = task(card, null, async () => {
+              const result = await api('roster_claim_review', { action: 'issue', id: item.id });
+              code.value = result.code;
+              label.hidden = false;
+              code.focus();
+              code.select();
+              return 'Code expires in 48 hours. Issuing another code replaces this one.';
+            });
+            if (item.invitation_expires_at) card.append(el('p', 'Existing account invitation expires ' + date(item.invitation_expires_at) + '.'));
+            card.append(actionButton('Issue code for existing account', issue), label);
+          }
+        }
+        if (buttons.length) buttons.push(['reject', 'Reject request']);
+        for (const [action, label] of buttons) {
+          const save = task(card, null, async () => {
+            await api('roster_claim_review', { action, id: item.id });
+            await refresh();
+          });
+          card.append(actionButton(label, save));
+        }
+        return card;
+      });
+      results.replaceChildren(...(cards.length ? cards : [el('p', 'No claim requests.')]));
+    }
+    const load = task(claims, null, async () => { await refresh(); return 'Claim queue loaded.'; });
+    const button = actionButton('Load private claim queue', load);
+    claims.append(button, results);
+    return claims;
+  }
+
   async function studio(owner, canReview, canScore) {
     const data = await api('studio');
     const target = byId('operations-tools');
@@ -462,20 +515,7 @@
     }
     if (!data.events.length && !owner) group.append(el('p', 'No events assigned to this account.'));
     children.push(group);
-    if (owner && hosted) {
-      const claims = el('article', null, 'platform-card');
-      claims.append(el('h3', 'Verified roster claims'),
-        el('p', 'Confirm ownership through EXM’s approved contact before linking an accepted invitation.'));
-      const { form, finish } = task(claims, 'Link verified invite', async values => {
-        await api('roster_link', values);
-        form.reset();
-        return 'The invited account is linked to its roster profile.';
-      });
-      field(form, 'Roster handle', 'handle').maxLength = 24;
-      field(form, 'Verified invitation email', 'email', null, 'email').maxLength = 254;
-      finish();
-      children.push(claims);
-    }
+    if (owner && window.EXMHostedMode === 'members') children.push(rosterClaims());
     if (owner && window.EXMHostedMode !== 'events') {
       if (!hosted) children.unshift(await campaignStudio(rebuild));
       const notices = el('div', null, 'platform-grid hub-grid');

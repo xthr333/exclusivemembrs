@@ -80,6 +80,7 @@
           <div id="public-signup" hidden>
             <form class="form-shell" id="public-signup-start" method="post">
               <h3>Verify your email</h3>
+              <p id="public-invite-help" hidden>Accept the invitation sent to you by EXM. You’ll choose your password on the next screen.</p>
               <p>Members must be 13 or older. EXM checks your age and discards your date of birth. Your email stays private, and your profile starts private. EXM has no direct messages.</p>
               <div class="field"><label for="public-signup-birth-date">Date of birth</label><input id="public-signup-birth-date" name="birthDate" type="date" min="1900-01-01" autocomplete="bday" required></div>
               <div class="field"><label for="public-signup-email">Email</label><input id="public-signup-email" name="email" type="email" maxlength="254" autocomplete="email" required></div>
@@ -109,7 +110,8 @@
         <section class="account-claim" aria-labelledby="account-claim-title">
           <h2 id="account-claim-title">Claim your EXM profile</h2>
           <p>Already on the EXM roster? We’ll verify your identity and send a private invite before linking your profile.</p>
-          <a href="https://www.instagram.com/exclusivemembrs/" rel="noopener noreferrer">DM @exclusivemembrs to request a claim</a>
+          <a href="claim.html">Request a roster claim</a>
+          <a href="https://www.instagram.com/exclusivemembrs/" rel="noopener noreferrer">DM @exclusivemembrs for help with a claim</a>
         </section>
         <!-- exm:fixture -->
         <section class="platform-card" id="fixture-signup" hidden>

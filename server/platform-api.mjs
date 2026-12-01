@@ -16,7 +16,7 @@ const memberInteractions = new Set(['post', 'like', 'report']);
 const editorialViews = new Set(['featured_content', 'campaign_studio']);
 const editorialActions = new Set(['editorial_save', 'editorial_publish']);
 const hostedOperations = new Set(['events', 'applications', 'studio', 'apply',
-  'event_save', 'event_publish', 'event_assign', 'application_review', 'roster_link']);
+  'event_save', 'event_publish', 'event_assign', 'application_review']);
 const hostedMemberOperations = new Set([...hostedOperations, 'recovery_review', 'notices',
   'notice_save', 'notice_publish', 'notice_archive', 'matches', 'match_drafts', 'match_save', 'match_publish']);
 const hostedEventsOnly = new Set(['dashboard', ...hostedOperations]);
@@ -52,6 +52,10 @@ const errors = {
   self: [403, 'Ask another authorized owner to review awards or roles for your account.'],
   claimed: [409, 'The roster profile or verified account is already linked.'],
   unverified_invite: [409, 'The invitee needs to accept their verified EXM invitation and sign in first.'],
+  no_verified_claim_account: [409, 'No eligible verified EXM account matches this request. Check the contact with the artist.'],
+  invalid_claim_invite: [409, 'This code is unavailable. Check that you signed in with the invited account or contact EXM.'],
+  claim_state: [409, 'This request is no longer in the required state. Refresh the claim queue.'],
+  claim_pending: [409, 'A claim is already in progress. Check your private receipt or contact EXM.'],
 };
 
 const valid = (condition, message = 'Check the submitted fields and try again.') => {
@@ -302,14 +306,19 @@ export async function handlePlatformRequest(request, env) {
   const url = new URL(request.url);
   const name = url.pathname.slice('/api/platform/'.length);
   const hosted = env.EXM_HOSTED === true;
+  const claimRead = name === 'roster_claim_queue';
+  const claimWrite = ['roster_claim_request', 'roster_claim_status', 'roster_claim_review', 'roster_claim_accept'].includes(name);
+  if ((claimRead || claimWrite) && (!hosted || env.EXM_MEMBER_MODE !== 'members')) {
+    return respond({ error: 'Page not found.' }, 404);
+  }
   if (hosted && ((env.EXM_MEMBER_MODE === 'events' && !hostedEventsOnly.has(name)) ||
       ((operationViews.has(name) || operationActions.has(name) || editorialViews.has(name) || editorialActions.has(name) ||
         competitionViews.has(name) || competitionActions.has(name)) && !hostedMemberOperations.has(name)))) {
     return respond({ error: 'Page not found.' }, 404);
   }
-  const reading = request.method === 'GET' && (views.has(name) || operationViews.has(name) || competitionViews.has(name) || editorialViews.has(name));
+  const reading = request.method === 'GET' && (claimRead || views.has(name) || operationViews.has(name) || competitionViews.has(name) || editorialViews.has(name));
   const writing = request.method === 'POST' && (actions.has(name) || operationActions.has(name) ||
-    competitionActions.has(name) || editorialActions.has(name) || (hosted && name === 'roster_link'));
+    competitionActions.has(name) || editorialActions.has(name) || claimWrite);
   if (!reading && !writing) return respond({ error: 'Page not found.' }, 404);
   if (writing && request.headers.get('Origin') !== url.origin) {
     return respond({ error: 'Request origin was not accepted.' }, 403);
@@ -318,14 +327,42 @@ export async function handlePlatformRequest(request, env) {
     const db = provider(env);
     const cookie = readCookie(request);
     const p_token = matches(cookie, /^[a-f0-9]{64}$/) ? await sha256(cookie) : null;
-    if (name === 'roster_link') {
+    if (claimRead || name === 'roster_claim_review') {
       if (!p_token) return domainResponse({ error: 'signin' });
+      const body = claimRead ? { action: 'list', id: null } : await readBody(request);
+      if (!claimRead) valid(['approve','reject','link','issue'].includes(body.action) && matches(body.id, uuidPattern));
+      await throttle(db, request, 'roster_claim_review', p_token, [48,24]);
+      const code = body.action === 'issue' ? crypto.randomUUID() : null;
+      const p_invite_hash = code ? await db.digest('roster-claim-invite', code) : null;
+      const result = await db.rpc('roster_claim_review', { p_token, p_action: body.action, p_id: body.id, p_invite_hash });
+      return code && !result?.error ? respond({ ...result, code }) : domainResponse(result);
+    }
+    if (name === 'roster_claim_accept') {
+      if (!p_token) return domainResponse({ error: 'signin' });
+      const { code } = await readBody(request);
+      valid(matches(code, uuidPattern), 'Enter the private invitation code from EXM.');
+      await throttle(db, request, name, p_token, [24,8]);
+      return domainResponse(await db.rpc(name, { p_token, p_hash: await db.digest('roster-claim-invite', code.toLowerCase()) }));
+    }
+    if (name === 'roster_claim_request') {
       const body = await readBody(request);
       const p_handle = text(body.handle, 24).toLowerCase();
       const p_email = text(body.email, 254).toLowerCase();
       valid(matches(p_handle, usernamePattern) && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(p_email));
-      await throttle(db, request, 'roster_link', p_token, [24, 12]);
-      return domainResponse(await db.rpc('link_invited_roster', { p_token, p_handle, p_email }));
+      const p_evidence = text(body.evidence, 500);
+      valid(Boolean(p_evidence), 'Add a public profile or creator contact for identity verification.');
+      await throttle(db, request, name, p_email, [12,4]);
+      const receipt = crypto.randomUUID();
+      const p_hash = await db.digest('roster-claim-receipt', receipt);
+      const result = await db.rpc(name, { p_handle, p_email, p_evidence, p_hash });
+      return result?.error ? domainResponse(result) : respond({ status: 'pending', receipt }, 201);
+    }
+    if (name === 'roster_claim_status') {
+      const { receipt } = await readBody(request);
+      valid(matches(receipt, uuidPattern), 'Enter your private claim reference.');
+      const normalized = receipt.toLowerCase();
+      await throttle(db, request, name, normalized, [24,8]);
+      return domainResponse(await db.rpc(name, { p_hash: await db.digest('roster-claim-receipt', normalized) }));
     }
     if (reading) {
       if (hosted && name === 'rankings') {

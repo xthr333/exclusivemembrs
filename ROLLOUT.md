@@ -63,7 +63,26 @@ The public standings at `/standings` show ranking XP by period and category. Mem
 
 Switching hosted mode off preserves events, applications and member history. Review access and export needs through authorized Supabase tools. Existing SongWars forms and gates remain with their current provider.
 
-The public roster can display verified credits for an unclaimed profile. In production, the anchored Founder account is the only one that can publish events or review private applications. To link a roster profile, first verify ownership via EXM’s approved contact and have the person complete a private provider invitation. The Founder can then use **Verified roster claims** in the Events dashboard. Linking preserves existing accounts and ledgers. It grants no staff role and awards the earned-only champion badge only where the verified roster already records a championship.
+The public roster can display verified credits for an unclaimed profile. In production, the anchored Founder account is the only one that can publish events or review private applications. A roster claim starts with private identity verification and a private invitation. It preserves the roster route and history, grants no staff role, and adds the earned-only champion badge where the verified roster records a championship.
+
+### Private roster invitation onboarding
+
+The read-only production roster audit found 27 permanent handles. Ybdd was already linked. The other 26 were unclaimed, including eight artists, one producer and 17 additional roster and historical credits. The claim picker reads current eligibility from the same roster and hides linked records. Mayo’s `mayo_` record remains unclaimed.
+
+1. The artist chooses **Claim this profile** on their existing page or selects their name from the claim form. They submit a private contact email and a public artist link or handle for identity verification. The form returns a private reference that can only retrieve the status: Pending, Approved, Rejected or Claimed. Save it privately. Neither email nor evidence appears in public results.
+2. The Founder opens **Member Hub → Staff tools → Verified roster claims → Load private claim queue**. Verify the artist and their requested inbox through an established EXM contact before approving. Reject an unverified or competing claim. Approval does not send email or change profile ownership.
+3. After approval, use the invitation for the artist’s account.
+   - **New account** — Send a private invitation from **Supabase → Authentication → Users → Invite user**. The artist opens it while signed out, verifies their email, completes the age and privacy step, chooses an available account username and password, and signs in. The original roster handle stays reserved. Supabase controls invite expiry and one-time acceptance. The password-setup cookie lasts ten minutes. If it expires after acceptance, the recipient can finish pending setup through the regular Create Account email-code flow using the invited email.
+   - **Existing verified account** — Select **Issue code for existing account**, then send the code privately using the verified artist contact. The artist signs in to that same EXM account and enters the code on the claim page. The code expires after 48 hours. Issuing another code invalidates the previous one. EXM stores only a hash and checks the verified account ID at acceptance and again before linking. The code is revealed once and cannot be recovered from the queue.
+4. Select **Link signed-in artist** after the recipient completes the invitation. For existing accounts, reload the queue to see acceptance. The founder’s final action attaches the verified account to the permanent roster record. The artist can edit their own bio, image and social links. Public member details are linked from the original page only with the artist’s opt-in. Official SongWars results, roster URLs, artist links, and titles remain managed by EXM.
+
+#### Release and rollback
+
+After founder approval, save a private copy of the current Supabase Auth **Invite user** template and replace only that template with [roster-invite.html](supabase/templates/roster-invite.html). Keep `{{ .TokenHash }}` in the URL fragment to keep it out of HTTP request URLs. Preserve the other email templates and current public signup settings.
+
+Apply the roster and invitation migrations in order through `20261201142905_exm_roster_claim_queue.sql` before releasing the Worker. Rehearse both branches with `tools/test-invite-onboarding.mjs` using isolated Auth, Data API and database fixtures. Set `EXM_INVITE_INBOX_URL` to a loopback Mailpit-compatible inbox to test actual SMTP delivery and use the rendered token for signup. The fixture uses synthetic `@example.test` addresses and bypasses all production SMTP. Verify delivery before sending any artist invitation.
+
+For rollback, pause invitations, restore the prior template, and roll back the Worker. The migration preserves the legacy service-only linker for the preceding Worker and for rollback. The new Worker uses the reviewed claim endpoints exclusively. Preserve queued requests and finalized ownership records.
 
 ## Events leaderboard correction
 

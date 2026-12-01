@@ -46,6 +46,17 @@ try {
     }
   }
 
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(origin + '/1ilriskk.html');
+    const soundCloud = page.getByRole('link', { name: /SoundCloud/i });
+    await soundCloud.waitFor();
+    assert.equal(await soundCloud.getAttribute('href'), 'https://on.soundcloud.com/UohLK1Nt8vN4DCNagg');
+    assert.equal(await page.getByRole('link', { name: /Instagram/i }).first().getAttribute('href'),
+      'https://www.instagram.com/riskianoo');
+    assert.equal(await page.getByRole('link', { name: /SongWars champion/i }).getAttribute('href'),
+      'hall-of-fame.html#season-iii');
+  }
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(origin + '/updates.html');
   await page.getByRole('heading', { name: 'Announcements', level: 1 }).waitFor();
@@ -259,6 +270,62 @@ try {
   await linkedStandings.getByLabel('Competition period').selectOption('s2');
   assert.equal(await linkedPanel.getByRole('link', { name: 'BitchYouNotAYop', exact: true }).getAttribute('href'), 'member.html?username=verified-rehearsal');
   await linkedStandings.close();
+
+  const claimPage = await context.newPage();
+  await claimPage.setViewportSize({ width: 320, height: 680 });
+  await claimPage.route('**/api/members/roster-credits', route => route.fulfill({ json: { entries: [
+    { handle: '1ilriskk', credit: 'LR', linked: false },
+    { handle: 'wasi', credit: 'Wasi', linked: false },
+    { handle: 'mayo_', credit: 'Mayo_', linked: true },
+  ] } }));
+  await claimPage.goto(origin + '/legacy.html?artist=wasi');
+  await claimPage.getByRole('link', { name: 'Claim this profile' }).waitFor();
+  await claimPage.goto(origin + '/mayo.html');
+  await claimPage.getByText('Verified account', { exact: true }).waitFor();
+  assert.equal(await claimPage.getByRole('link', { name: 'Claim this profile' }).count(), 0);
+  assert.equal(await claimPage.getByRole('link', { name: 'View the artist’s member profile' }).count(), 0);
+  await claimPage.goto(origin + '/1ilriskk.html');
+  await claimPage.getByRole('link', { name: 'Claim this profile' }).click();
+  await claimPage.waitForURL(origin + '/claim.html?artist=1ilriskk');
+  assert.equal(await claimPage.getByLabel('Artist profile').inputValue(), '1ilriskk');
+  const receipt = 'd4e8b958-1153-48ff-a3aa-68898f9dbee8';
+  const contact = 'artist@example.test';
+  await claimPage.route('**/api/platform/roster_claim_request', route => {
+    assert.deepEqual(route.request().postDataJSON(), {
+      handle: '1ilriskk', email: contact, evidence: 'fixture public profile',
+    });
+    return route.fulfill({ status: 201, json: { status: 'pending', receipt } });
+  });
+  await claimPage.getByLabel('Private contact email').fill(contact);
+  await claimPage.getByLabel('Public artist link or handle EXM can verify').fill('fixture public profile');
+  await claimPage.getByRole('button', { name: 'Request this profile' }).click();
+  await claimPage.getByText('Pending review. Save the private reference below.').waitFor();
+  assert.equal(await claimPage.getByLabel('Private contact email').inputValue(), '');
+  assert.equal(await claimPage.getByLabel('Private reference', { exact: true }).inputValue(), receipt);
+  assert.equal(await claimPage.evaluate(() => document.documentElement.scrollWidth), 320);
+  let claimState = 'approved';
+  await claimPage.route('**/api/platform/roster_claim_status', route => {
+    assert.deepEqual(route.request().postDataJSON(), { receipt });
+    return route.fulfill({ json: { status: claimState } });
+  });
+  for (const [state, text] of [
+    ['approved', 'Approved. Follow your private invitation from EXM. If you already accepted it, EXM will finalize the claim.'],
+    ['rejected', 'Rejected. Contact EXM privately if you need help.'],
+    ['claimed', 'Claimed. Sign in to manage your member profile.'],
+  ]) {
+    claimState = state;
+    await claimPage.getByRole('button', { name: 'Check status' }).click();
+    await claimPage.getByRole('status').getByText(text, { exact: true }).waitFor();
+  }
+  await claimPage.route('**/api/platform/roster_claim_accept', route => {
+    assert.deepEqual(route.request().postDataJSON(), { code: receipt });
+    return route.fulfill({ json: { status: 'approved' } });
+  });
+  await claimPage.getByLabel('Private invitation code').fill(receipt);
+  await claimPage.getByRole('button', { name: 'Accept invitation' }).click();
+  await claimPage.getByText('Invitation accepted. EXM will finalize your claim.').waitFor();
+  assert.equal(await claimPage.getByLabel('Private invitation code').inputValue(), '');
+  await claimPage.close();
 
   if (pages.includes('member.html')) {
     const directory = await context.newPage();

@@ -1,3 +1,4 @@
+import { addRosterOwnership } from './roster-claims.js';
 import { normalizeProfileLink } from './profile-links.js';
 
 (() => {
@@ -70,6 +71,7 @@ import { normalizeProfileLink } from './profile-links.js';
         const credit = byHandle.get(card.dataset.rosterCard);
         if (!credit) return;
         card.querySelector('[data-roster-status]').textContent = credit.linked ? 'Verified account' : 'Unclaimed';
+        if (!credit.linked) addRosterOwnership(card, credit.handle, credit);
         const badges = card.querySelector('.directory-badges');
         badges.replaceChildren(
           ...(credit.founder ? [make('span', 'Founder', 'directory-badge')] : []),

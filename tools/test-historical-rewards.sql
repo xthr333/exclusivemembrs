@@ -8,6 +8,9 @@ declare
   visitor_id uuid := gen_random_uuid();
   founder_token text := repeat('a',64);
   visitor_token text := repeat('b',64);
+  first_request uuid;
+  second_request uuid;
+  uninvited_request uuid;
   claimed_token text := repeat('c',64);
   result jsonb;
   milestone_balance integer;
@@ -54,12 +57,23 @@ begin
     (claimed_id,'verified:judging:SongWars III','judging',50,12),
     (claimed_id,'verified:battle_win:SongWars_III-final','battle_win',100,30),
     (held_id,'verified:championship:Unclear previous reference','championship',0,4);
-  if (public.exm_member_link_invited_roster(visitor_token,'mayo_','historical-reward-a@example.invalid')->>'error')<>'forbidden'
-    or (public.exm_member_link_invited_roster(founder_token,'mayo_','historical-reward-c@example.invalid')->>'error')<>'unverified_invite'
+  -- Imported fixtures represent invitations issued after the review and followed by
+  -- onboarding. Private provider email and ledger data stay inside this rollback.
+  insert into exm_member.roster_claim_requests(handle,email,evidence,receipt_hash,status,reviewed_at)
+    values ('mayo_','historical-reward-a@example.invalid','Fixture',repeat('d',64),'approved',now())
+    returning id into first_request;
+  insert into exm_member.roster_claim_requests(handle,email,evidence,receipt_hash,status,reviewed_at)
+    values ('1ilriskk','historical-reward-b@example.invalid','Fixture',repeat('e',64),'approved',now())
+    returning id into second_request;
+  insert into exm_member.roster_claim_requests(handle,email,evidence,receipt_hash,status,reviewed_at)
+    values ('bitchyounotayop','historical-reward-c@example.invalid','Fixture',repeat('f',64),'approved',now())
+    returning id into uninvited_request;
+  if public.exm_member_roster_claim_review(visitor_token,'link',first_request)->>'error'<>'forbidden'
+    or public.exm_member_roster_claim_review(founder_token,'link',uninvited_request)->>'error'<>'unverified_invite'
   then raise exception 'An unverified account could claim historical rewards.'; end if;
 
-  result := public.exm_member_link_invited_roster(founder_token,'mayo_','historical-reward-a@example.invalid');
-  if result is distinct from '{"ok":true}'::jsonb
+  result := public.exm_member_roster_claim_review(founder_token,'link',first_request);
+  if result is distinct from '{"status":"claimed"}'::jsonb
     or (select profile_id from exm_member.roster_credits where handle='mayo_')<>claimed_id
     or exm_member.wallet(claimed_id)<>135
     or (select sum(xp) from exm_member.ledger where profile_id=claimed_id)<>150
@@ -71,14 +85,14 @@ begin
   then raise exception 'Verified claim did not reconcile the difference atomically.'; end if;
 
   perform exm_member.settle_songwars_rewards('mayo_');
-  if (public.exm_member_link_invited_roster(founder_token,'mayo_','historical-reward-a@example.invalid')->>'error')<>'claimed'
+  if (public.exm_member_roster_claim_review(founder_token,'link',first_request)->>'error')<>'claimed'
     or exm_member.wallet(claimed_id)<>135
   then raise exception 'A replay changed the historical balance.'; end if;
   perform exm_member.add_award(claimed_id,'songwars_participation','verified:songwars_participation:season-iii');
   if exm_member.wallet(claimed_id)<>135 then raise exception 'A role alias duplicated an existing historical award.'; end if;
 
-  result := public.exm_member_link_invited_roster(founder_token,'1ilriskk','historical-reward-b@example.invalid');
-  if result is distinct from '{"ok":true}'::jsonb or exm_member.wallet(held_id)<>69
+  result := public.exm_member_roster_claim_review(founder_token,'link',second_request);
+  if result is distinct from '{"status":"claimed"}'::jsonb or exm_member.wallet(held_id)<>69
     or not exists(select 1 from exm_member.songwars_reward_reservations where person='1ilriskk'
       and source_key='championship' and status='held' and credited_points is null)
   then raise exception 'Ambiguous prior credit was not held independently of other awards.'; end if;
