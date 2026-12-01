@@ -1,5 +1,6 @@
 import { handleMemberRequest, respond, signupRehearsalEmail } from './member-api.mjs';
 import { handlePlatformRequest } from './platform-api.mjs';
+import { oauthOwnerTestId } from './member-oauth.mjs';
 
 const canonical = 'exclusivemembrs.com';
 const memberPages = new Set(['/account', '/member', '/member-hub']);
@@ -34,22 +35,37 @@ export default {
     const rehearsal = !signup && Boolean(signupRehearsalEmail(env, mode));
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname.startsWith('/api/preview/')) return respond({ error: 'Page not found.' }, 404);
+      const oauthTest = {
+        EXM_HOSTED: true, EXM_MEMBER_MODE: mode, EXM_OAUTH_OWNER_TEST: env.EXM_OAUTH_OWNER_TEST,
+        EXM_OAUTH_TEST_PROFILE_ID: env.EXM_OAUTH_TEST_PROFILE_ID,
+      };
       if (request.method === 'GET' && url.pathname === '/api/exm-mode.js' && enabled) {
         return new Response('window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = ' + signup +
-          '; window.EXMSignupRehearsal = ' + rehearsal + ';', {
+          '; window.EXMSignupRehearsal = ' + rehearsal +
+          '; window.EXMOAuthOwnerTest = ' + Boolean(oauthOwnerTestId(request, oauthTest)) + ';', {
           headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff' },
         });
       }
       if (!enabled) return respond({ error: 'Page not found.' }, 404);
       const hosted = {
-        EXM_HOSTED: true, EXM_MEMBER_MODE: mode, EXM_PUBLIC_SIGNUP: env.EXM_PUBLIC_SIGNUP,
+        ...oauthTest, EXM_PUBLIC_SIGNUP: env.EXM_PUBLIC_SIGNUP,
         EXM_SIGNUP_REHEARSAL_EMAIL: env.EXM_SIGNUP_REHEARSAL_EMAIL,
         EXM_MEMBER_AUTH_URL: env.EXM_MEMBER_AUTH_URL, EXM_MEMBER_DATA_URL: env.EXM_MEMBER_DATA_URL,
         EXM_MEMBER_SERVICE_ROLE_KEY: env.EXM_MEMBER_SERVICE_ROLE_KEY,
         EXM_MEMBER_ANON_KEY: env.EXM_MEMBER_ANON_KEY, EXM_MEMBER_PEPPER: env.EXM_MEMBER_PEPPER,
       };
-      if (url.pathname.startsWith('/api/members/')) return handleMemberRequest(request, hosted);
+      if (url.pathname.startsWith('/api/members/')) {
+        if (url.pathname.startsWith('/api/members/oauth-') && oauthOwnerTestId(request, hosted)) {
+          for (const provider of ['GOOGLE', 'DISCORD']) {
+            for (const key of ['CLIENT_ID', 'CLIENT_SECRET', 'OWNER_TEST']) {
+              const binding = 'EXM_' + provider + '_OAUTH_' + key;
+              hosted[binding] = env[binding];
+            }
+          }
+        }
+        return handleMemberRequest(request, hosted);
+      }
       if (url.pathname.startsWith('/api/platform/')) return handlePlatformRequest(request, hosted);
       return respond({ error: 'Page not found.' }, 404);
     }

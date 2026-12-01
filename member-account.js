@@ -24,6 +24,8 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
   const recoveryReference = byId('member-recovery-reference');
   const accountTitle = byId('account-title');
   const accountParams = new URLSearchParams(location.search);
+  const oauthOwnerTest = window.EXMHostedMode === 'members' && window.EXMOAuthOwnerTest === true &&
+    accountParams.get('oauth-test') === '1';
   const nextView = accountParams.get('next');
   const signupRehearsal = window.EXMSignupRehearsal === true && accountParams.get('signup') === 'rehearsal';
   const rewardsDestination = 'member-hub.html#' + (nextView === 'inventory' ? 'inventory' : 'rewards');
@@ -196,9 +198,7 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     showAccountEntry();
     dashboard.hidden = true;
     codesList.replaceChildren();
-    /* exm:fixture */
     byId('oauth-link-form')?.reset();
-    /* /exm:fixture */
     codes.hidden = true;
     continueToMemberHub.hidden = true;
     accountTitle.textContent = 'My Account';
@@ -433,6 +433,10 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
       return item;
     });
     codesList.replaceChildren(...items);
+    if (oauthOwnerTest && codes.hidden) {
+      location.reload();
+      return;
+    }
     await showSession();
   });
 
@@ -488,7 +492,10 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     button.disabled = true;
     try {
       const { code, data } = await request('logout', {});
-      if (code === 200 || code === 401) showAccess();
+      if (code === 200 || code === 401) {
+        if (oauthOwnerTest) location.reload();
+        else showAccess();
+      }
       else status.textContent = data.error || 'Could not sign out.';
     } catch {
       status.textContent = 'Could not sign out. Please try again.';
@@ -497,12 +504,12 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     }
   });
 
-  /* exm:fixture */
   async function showOAuthOptions() {
+    if (window.EXMHostedMode && !oauthOwnerTest) return;
     const signInOptions = byId('oauth-sign-in');
     const linkOptions = byId('oauth-link-account');
     if (!signInOptions || !linkOptions) return;
-    const { code, data } = await request('oauth-options');
+    const { code, data } = await request(oauthOwnerTest ? 'oauth-options?test=1' : 'oauth-options');
     if (code !== 200 || !Array.isArray(data.providers)) return;
     const linkForm = byId('oauth-link-form');
     const password = byId('oauth-link-password');
@@ -532,7 +539,7 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
           if (button.dataset.operation === 'disconnect') {
             const disconnected = await request('oauth-disconnect', { provider: button.value, password: password.value });
             if (disconnected.code === 200 && disconnected.data.signedOut === true) {
-              location.replace('account.html?oauth=disconnected');
+              location.replace('account.html?' + (oauthOwnerTest ? 'oauth-test=1&' : '') + 'oauth=disconnected');
             } else {
               feedback.textContent = disconnected.data.error || 'Could not disconnect the provider.';
             }
@@ -595,6 +602,7 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
   }
   showOAuthOptions().catch(() => {});
 
+  /* exm:fixture */
   fetch('/api/preview/login').then(async response => {
     if (!response.ok) return;
     const { profiles } = await response.json();

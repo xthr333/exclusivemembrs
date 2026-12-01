@@ -29,13 +29,21 @@ export function oauthDevelopmentEnabled(request, env) {
   }
 }
 
+export function oauthOwnerTestId(request, env) {
+  if (env.EXM_HOSTED !== true || env.EXM_MEMBER_MODE !== 'members' ||
+      env.EXM_OAUTH_OWNER_TEST !== '1' || new URL(request.url).origin !== 'https://exclusivemembrs.com') return null;
+  const id = env.EXM_OAUTH_TEST_PROFILE_ID;
+  return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id ?? '') ? id : null;
+}
+
 export function oauthProviders(request, env) {
   const origin = new URL(request.url).origin;
   return Object.fromEntries(Object.entries(providers).flatMap(([name, provider]) => {
     const key = 'EXM_' + name.toUpperCase() + '_OAUTH_';
     const id = env[key + 'CLIENT_ID'];
     const secret = env[key + 'CLIENT_SECRET'];
-    if (!id || !secret || env[key + 'TESTED'] !== '1') return [];
+    const enabled = env[key + (env.EXM_HOSTED ? 'OWNER_TEST' : 'TESTED')];
+    if (!id || !secret || enabled !== '1') return [];
     return [[name, { ...provider, id, secret, callback: origin + oauthCallbackPath }]];
   }));
 }
