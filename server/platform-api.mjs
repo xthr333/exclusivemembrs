@@ -54,6 +54,8 @@ const errors = {
   unverified_invite: [409, 'The invitee needs to accept their verified EXM invitation and sign in first.'],
   no_verified_claim_account: [409, 'No eligible verified EXM account matches this request. Check the contact with the artist.'],
   invalid_claim_invite: [409, 'This code is unavailable. Check that you signed in with the invited account or contact EXM.'],
+  invite_uncertain: [409, 'A previous send could not be confirmed. Check the Auth logs before any retry.'],
+  invite_existing_account: [409, 'An EXM account already exists for this request. Use the existing-account invitation path.'],
   claim_state: [409, 'This request is no longer in the required state. Refresh the claim queue.'],
   claim_pending: [409, 'A claim is already in progress. Check your private receipt or contact EXM.'],
 };
@@ -307,7 +309,7 @@ export async function handlePlatformRequest(request, env) {
   const name = url.pathname.slice('/api/platform/'.length);
   const hosted = env.EXM_HOSTED === true;
   const claimRead = name === 'roster_claim_queue';
-  const claimWrite = ['roster_claim_request', 'roster_claim_status', 'roster_claim_review', 'roster_claim_accept'].includes(name);
+  const claimWrite = ['roster_claim_request', 'roster_claim_status', 'roster_claim_review', 'roster_claim_accept', 'roster_claim_send_invite'].includes(name);
   if ((claimRead || claimWrite) && (!hosted || env.EXM_MEMBER_MODE !== 'members')) {
     return respond({ error: 'Page not found.' }, 404);
   }
@@ -336,6 +338,28 @@ export async function handlePlatformRequest(request, env) {
       const p_invite_hash = code ? await db.digest('roster-claim-invite', code) : null;
       const result = await db.rpc('roster_claim_review', { p_token, p_action: body.action, p_id: body.id, p_invite_hash });
       return code && !result?.error ? respond({ ...result, code }) : domainResponse(result);
+    }
+    if (name === 'roster_claim_send_invite') {
+      if (!p_token) return domainResponse({ error: 'signin' });
+      const { id, contactVerified } = await readBody(request);
+      valid(matches(id, uuidPattern) && contactVerified === true, 'Confirm the artist controls the approved email before sending.');
+      await throttle(db, request, name, p_token, [12,8]);
+      const dispatch = p_action => db.rpc('roster_invite_dispatch', { p_token, p_id: id, p_action });
+      const reservation = await dispatch('reserve');
+      if (reservation?.error) return domainResponse(reservation);
+      if (reservation?.status === 'submitted') return respond({ status: 'submitted' });
+      if (reservation?.status !== 'reserved' || !reservation.email) return domainResponse({ error: 'invite_uncertain' });
+      try {
+        await db.inviteAccount(reservation.email);
+      } catch (error) {
+        if (error instanceof ProviderError && error.status === 429) {
+          await dispatch('rate_limited');
+          return respond({ error: 'The email service is rate limited. Try again later.' }, 429);
+        }
+        return domainResponse({ error: 'invite_uncertain' });
+      }
+      const result = await dispatch('submitted');
+      return result?.status === 'submitted' ? respond({ status: 'submitted' }) : domainResponse({ error: 'invite_uncertain' });
     }
     if (name === 'roster_claim_accept') {
       if (!p_token) return domainResponse({ error: 'signin' });

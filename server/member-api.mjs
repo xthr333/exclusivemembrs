@@ -166,6 +166,7 @@ function provider(env) {
       ? request(authURL, '/otp', anon, { email, create_user: false })
       : request(authURL, '/resend', anon, { email, type: 'signup' }),
     verifySignupCode: (email, token) => request(authURL, '/verify', anon, { email, token, type: 'email' }),
+    inviteAccount: email => request(authURL, '/invite', service, { email }),
     verifyInvite: token_hash => request(authURL, '/verify', anon, { token_hash, type: 'invite' }),
     signIn: payload => request(authURL, '/token?grant_type=password', anon, payload),
   };
