@@ -15,6 +15,9 @@ const suffix = randomBytes(5).toString('hex');
 const username = 'invited-' + suffix;
 const roster = 'roster-' + suffix;
 const email = username + '@example.test';
+const secondRoster = 'second-' + suffix;
+const secondUsername = 'verified-' + suffix;
+const secondEmail = secondUsername + '@example.test';
 const expiredEmail = 'expired-' + suffix + '@example.test';
 const ownerEmail = 'founder-' + suffix + '@example.test';
 const otherEmail = 'other-' + suffix + '@example.test';
@@ -44,6 +47,23 @@ async function makeInvite(recipient) {
   return token;
 }
 
+const ageConsent = { birthDate: '2000-01-01', privacyAccepted: true };
+
+async function requestClaim(handle, contact) {
+  const response = await platform('roster_claim_request', { handle, email: contact, evidence: 'Fixture music profile' });
+  assert.equal(response.status, 201);
+  const { status, receipt } = await response.json();
+  assert.equal(status, 'pending');
+  return receipt;
+}
+
+async function claimStatus(receipt, expected) {
+  const result = await platform('roster_claim_status', { receipt });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { status: expected });
+}
+
+const review = (action, id, session) => platform('roster_claim_review', { action, id }, session);
 let ownerId;
 try {
   const owner = await db.createAccount({ email: ownerEmail, password, email_confirm: true });
@@ -55,17 +75,42 @@ try {
     ('${owner.id}','founder-${suffix}','Fixture founder'), ('${other.id}','other-${suffix}','Fixture member');
     insert into exm_member.staff(profile_id,role) values ('${owner.id}','owner');
     insert into exm_member.founder_authority(profile_id) values ('${owner.id}');
-    insert into exm_member.reserved_handles(username) values ('${roster}');
-    insert into exm_member.roster_credits(handle,credit,category,route) values ('${roster}','Fixture champion','artist','/legacy');
+    insert into exm_member.reserved_handles(username) values ('${roster}'), ('${secondRoster}');
+    insert into exm_member.roster_credits(handle,credit,category,route) values ('${roster}','Fixture champion','artist','/legacy'),
+    ('${secondRoster}','Fixture producer','producer','/fixture-producer');
     insert into exm_member.roster_titles(handle,season,title,credited_as) values ('${roster}',3,'Fixture championship','Fixture artist');
     commit;`);
 
   const founderSession = cookieValue(await member('login', { email: ownerEmail, password }));
   const otherSession = cookieValue(await member('login', { email: otherEmail, password }));
-  const claim = { handle: roster, email };
-  const ageConsent = { birthDate: '2000-01-01', privacyAccepted: true };
-  assert.equal((await platform('roster_link', claim, founderSession)).status, 409);
-  assert.equal((await platform('roster_link', claim, otherSession)).status, 403);
+  assert.equal(sql(`select concat(relrowsecurity, ':', has_table_privilege('anon',oid,'SELECT'), ':',
+    has_table_privilege('authenticated',oid,'SELECT')) from pg_class where oid='exm_member.roster_claim_requests'::regclass;`),
+    't:f:f');
+  assert.equal(sql(`select has_function_privilege('authenticated','public.exm_member_roster_claim_review(text,text,uuid)','EXECUTE');`), 'f');
+  const receipt = await requestClaim(roster, email);
+  const losingReceipt = await requestClaim(roster, otherEmail);
+  const secondReceipt = await requestClaim(secondRoster, secondEmail);
+  const rejectedReceipt = await requestClaim(secondRoster, otherEmail);
+  assert.equal((await platform('roster_claim_queue')).status, 401);
+  assert.equal((await platform('roster_claim_queue', undefined, otherSession)).status, 403);
+  const queue = await platform('roster_claim_queue', undefined, founderSession);
+  assert.equal(queue.status, 200);
+  const { items } = await queue.json();
+  const first = items.find(item => item.email === email && item.handle === roster);
+  const second = items.find(item => item.email === secondEmail && item.handle === secondRoster);
+  const competing = items.find(item => item.email === otherEmail && item.handle === roster);
+  const rejected = items.find(item => item.email === otherEmail && item.handle === secondRoster);
+  assert.equal(first.evidence, 'Fixture music profile');
+  await claimStatus(receipt, 'pending');
+  assert.equal((await review('link', first.id, founderSession)).status, 409);
+  assert.equal((await review('approve', first.id, otherSession)).status, 403);
+  assert.equal((await review('approve', first.id, founderSession)).status, 200);
+  assert.equal((await review('approve', competing.id, founderSession)).status, 409);
+  assert.equal((await review('link', first.id, founderSession)).status, 409);
+  assert.equal((await review('reject', rejected.id, founderSession)).status, 200);
+  assert.equal((await review('approve', second.id, founderSession)).status, 200);
+  await claimStatus(receipt, 'approved');
+  await claimStatus(rejectedReceipt, 'rejected');
 
   const expiredToken = await makeInvite(expiredEmail);
   sql(`update auth.users set confirmation_sent_at=now()-interval '7 days' where email='${expiredEmail}';`);
@@ -82,19 +127,20 @@ try {
   assert.match(accepted.headers.get('Set-Cookie'), /^__Host-exm_signup=.*Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
   const proof = cookieValue(accepted);
   assert.equal((await member('signup-invite', invite)).status, 401);
-  assert.equal((await platform('roster_link', claim, founderSession)).status, 409);
+  assert.equal((await review('link', first.id, founderSession)).status, 409);
   assert.equal((await member('login', { email, password })).status, 401);
 
   const details = { username, displayName: 'Invited artist', password, confirmPassword: password };
   assert.equal((await member('signup-complete', { ...details, username: roster }, proof)).status, 409);
   assert.equal((await member('signup-complete', details, proof)).status, 201);
   assert.ok(!(await member('signup-complete', details, proof)).ok);
+  assert.equal((await review('link', first.id, founderSession)).status, 409);
   const signedIn = await member('login', { email, password });
   assert.equal(signedIn.status, 200);
   const artistSession = cookieValue(signedIn);
-  assert.equal((await platform('roster_link', claim, artistSession)).status, 403);
-  assert.equal((await platform('roster_link', claim, founderSession)).status, 200);
-  assert.equal((await platform('roster_link', claim, founderSession)).status, 409);
+  assert.equal((await review('link', first.id, artistSession)).status, 403);
+  assert.equal((await review('link', first.id, founderSession)).status, 200);
+  assert.equal((await review('link', first.id, founderSession)).status, 409);
   const profile = await member('public-profile?view=self', undefined, artistSession);
   const current = (await profile.json()).profile;
   assert.equal(current.username, username);
@@ -102,20 +148,45 @@ try {
   assert.equal(current.champion, true);
   assert.equal(current.publiclyVisible, false);
   assert.equal((await member('profile', { displayName: 'Invited artist', bio: 'Fixture profile.',
-    discoverable: false }, artistSession)).status, 200);
+    discoverable: false, champion: false, rosterHandle: secondRoster }, artistSession)).status, 200);
+  const edited = (await (await member('public-profile?view=self', undefined, artistSession)).json()).profile;
+  assert.equal(edited.champion, true);
+  assert.equal(edited.rosterHandle, roster);
+  await claimStatus(receipt, 'claimed');
+  await claimStatus(losingReceipt, 'rejected');
+  assert.equal((await platform('roster_claim_request', { handle: roster, email: otherEmail, evidence: 'Fixture' })).status, 404);
+
+  const secondToken = await makeInvite(secondEmail);
+  const secondAccept = await member('signup-invite', { ...ageConsent, token: secondToken });
+  assert.equal(secondAccept.status, 200);
+  assert.equal((await member('signup-complete', { ...details, username: secondUsername },
+    cookieValue(secondAccept))).status, 201);
+  const secondLogin = await member('login', { email: secondEmail, password });
+  assert.equal(secondLogin.status, 200);
+  assert.equal((await review('link', second.id, founderSession)).status, 200);
+  await claimStatus(secondReceipt, 'claimed');
+  const producer = (await (await member('public-profile?view=self', undefined, cookieValue(secondLogin))).json()).profile;
+  assert.equal(producer.rosterHandle, secondRoster);
+  assert.equal(producer.champion, false);
+  assert.equal(producer.publiclyVisible, false);
+  assert.equal(sql(`select count(distinct profile_id) from exm_member.roster_credits
+    where handle in ('${roster}','${secondRoster}');`), '2');
+  assert.equal(sql(`select count(*) from exm_member.roster_credits
+    where handle='${secondRoster}' and route='/fixture-producer';`), '1');
   assert.equal(sql(`select count(*) from exm_member.profiles p join auth.users u on p.id=u.id where u.email='${email}';`), '1');
   assert.equal(sql(`select count(*) from exm_member.roster_credits where handle='${roster}' and route='/legacy';`), '1');
-  console.log('PASS: isolated Auth invite expiry and replay, password setup, verified sign-in, founder-only linking, one private profile, and preserved championship.');
+  console.log('PASS: two isolated Auth claims, private receipts and queue, Founder-only review, invite expiry and replay, setup and sign-in, immutable history and no duplicate profiles.');
 } finally {
   sql(`begin;
+    delete from exm_member.roster_claim_requests where handle in ('${roster}','${secondRoster}');
     delete from exm_member.roster_titles where handle='${roster}';
-    delete from exm_member.roster_credits where handle='${roster}';
-    delete from exm_member.reserved_handles where username='${roster}';
+    delete from exm_member.roster_credits where handle in ('${roster}','${secondRoster}');
+    delete from exm_member.reserved_handles where username in ('${roster}','${secondRoster}');
     ${ownerId ? `delete from exm_member.founder_authority where profile_id='${ownerId}';` : ''}
-    delete from exm_member.audit where actor_id in (select id from auth.users where email in ('${email}','${ownerEmail}','${otherEmail}'));
-    delete from exm_member.ledger where profile_id in (select id from auth.users where email='${email}');
-    delete from exm_member.inventory where profile_id in (select id from auth.users where email='${email}');
+    delete from exm_member.audit where actor_id in (select id from auth.users where email in ('${email}','${secondEmail}','${ownerEmail}','${otherEmail}'));
+    delete from exm_member.ledger where profile_id in (select id from auth.users where email in ('${email}','${secondEmail}'));
+    delete from exm_member.inventory where profile_id in (select id from auth.users where email in ('${email}','${secondEmail}'));
     ${ownerId ? `delete from exm_member.staff where profile_id='${ownerId}';` : ''}
-    delete from auth.users where email in ('${email}','${expiredEmail}','${ownerEmail}','${otherEmail}');
+    delete from auth.users where email in ('${email}','${secondEmail}','${expiredEmail}','${ownerEmail}','${otherEmail}');
     commit;`);
 }

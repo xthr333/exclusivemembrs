@@ -1,3 +1,4 @@
+import { addRosterOwnership } from './roster-claims.js';
 import { rankCompetition } from './songwars-competition.js';
 
 const el = (tag, text, css) => {
@@ -288,6 +289,7 @@ function profile(target, data, artist) {
     section.append(disclosure);
   }
   target.append(section);
+  if (isArchive) addRosterOwnership(section, artist.id);
 }
 
 const views = [...document.querySelectorAll('[data-legacy-view]')];

@@ -67,15 +67,21 @@ The public roster can display verified credits for an unclaimed profile. In prod
 
 ### Private roster invitation onboarding
 
-After release approval, update only the Supabase Auth **Invite user** email template to use the production Account link below. Keep public signup and existing provider settings as configured. Verify the provider's existing invitation expiry and test the template with an authorized isolated recipient before sending a real invitation.
+The read-only production roster audit found 27 permanent handles. Ybdd was already linked. The other 26 were unclaimed, including eight artists, one producer and 17 additional roster and historical credits. The claim picker reads current eligibility from the same roster and hides linked records. Mayo’s `mayo_` record remains unclaimed.
+
+1. The artist chooses **Claim this profile** on their existing page or selects their name from the claim form. They submit a private contact email and a public artist link or handle for identity verification. The form returns a private reference that can only retrieve the status: Pending, Approved, Rejected or Claimed. Save it privately. Neither email nor evidence appears in public results.
+2. The Founder opens **Member Hub → Staff tools → Verified roster claims → Load private claim queue**. Verify the artist and their requested inbox through an established EXM contact before approving. Reject an unverified or competing claim. Approval does not send email or change profile ownership.
+3. After approval, send a private invitation from **Supabase → Authentication → Users → Invite user**. The artist opens it while signed out, completes the age and privacy step, chooses an available account username and password, and signs in with the invited email. The original roster handle stays reserved. The provider invitation is single-use and has the provider's configured expiry. The verified password-setup cookie lasts ten minutes. If it expires after acceptance, the recipient can use the regular Create Account email-code flow with the invited email to finish pending setup.
+4. Confirm successful EXM sign-in and select **Link signed-in artist** on the approved request. The server requires a provider invitation issued after approval, confirmed email, completed profile setup and sign-in. The existing account is linked to the same roster record. The artist can edit their bio, image and social links from their own account. Public member details are linked from the original page only if the artist opts in to public visibility. Official SongWars results and titles remain managed by EXM.
+5. If Auth says the address already belongs to an existing verified account, stop and handle that case through an owner-approved verified account-association procedure. Supabase's new-user invite does not support that case. Never reset the account or associate it by email alone.
+
+After release approval, save a private copy of the current Supabase Auth **Invite user** template and edit only that template. Use this exact link for production. The token hash belongs in the URL fragment to keep it out of the HTTP request URL. Leave public signup and other templates as configured.
 
 ```html
 <a href="https://exclusivemembrs.com/account?invite=1#invite={{ .TokenHash }}">Accept your EXM invitation</a>
 ```
 
-Use **Authentication → Users → Invite user** only after verifying the recipient through EXM’s approved contact. The recipient opens the private invitation while signed out, completes the age and privacy step, chooses an available account username and password, and signs in with the invited email. The existing roster handle stays reserved. The invitation token is single-use at the provider and the verified password-setup cookie lasts ten minutes. If that cookie expires after acceptance, the recipient can use the regular Create Account email-code flow with the invited email to finish the pending setup.
-
-After the recipient confirms successful EXM sign-in, the Founder opens **Member Hub → Staff tools → Verified roster claims** and checks the roster handle and verified invitation email before linking. The claim rejects incomplete account setup. Keep the invitation and its token private. Retain the prior email template for rollback and stop sending new invitations if a release is rolled back.
+Apply the queued claim migration after the earlier invitation and roster migrations. Rehearse expiry, template delivery to an authorized isolated inbox, private review, and linking before sending artist invitations. Use `tools/test-invite-onboarding.mjs` with the isolated Auth, Data API and database fixture. The automated test generates invite tokens without sending mail. For rollback, pause invitations, restore the prior template, and revert the application and the queue migration's change to the old internal RPC grants together if approved. Preserve queued requests and completed ownership records.
 
 ## Events leaderboard correction
 
