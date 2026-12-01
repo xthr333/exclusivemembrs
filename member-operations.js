@@ -439,6 +439,20 @@
         if (item.status === 'approved') {
           if (item.invitation_accepted_at) card.append(el('p', 'Existing account invitation accepted.'));
           if (!item.invitation_expires_at || item.invitation_accepted_at) buttons.push(['link', 'Link signed-in artist']);
+          if (!item.invitation_expires_at) {
+            const confirmMailbox = task(card, 'Send new-account invitation', async values => {
+              await api('roster_claim_send_invite', { id: item.id, contactVerified: values.contactVerified === 'on' });
+              return 'Supabase accepted this invitation for sending. Inbox delivery is not confirmed.';
+            });
+            const label = el('label', null, 'hub-checkbox');
+            const confirm = el('input');
+            confirm.type = 'checkbox';
+            confirm.name = 'contactVerified';
+            confirm.required = true;
+            label.append(confirm, document.createTextNode(' I verified that this artist controls the approved email address.'));
+            confirmMailbox.form.append(label);
+            confirmMailbox.finish();
+          }
           if (!item.invitation_accepted_at) {
             const label = el('label', 'Private code. Send only to the verified artist.');
             const code = el('input');

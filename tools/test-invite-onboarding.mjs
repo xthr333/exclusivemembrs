@@ -41,13 +41,7 @@ const db = provider(env);
 const inviteInbox = process.env.EXM_INVITE_INBOX_URL;
 if (inviteInbox) assert.ok(isLoopback(inviteInbox), 'Use a local SMTP capture inbox.');
 
-async function makeDeliveredInvite(recipient) {
-  const response = await fetch(env.EXM_MEMBER_AUTH_URL + '/invite', {
-    method: 'POST', headers: { apikey: env.EXM_MEMBER_SERVICE_ROLE_KEY,
-      Authorization: 'Bearer ' + env.EXM_MEMBER_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: recipient }),
-  });
-  assert.equal(response.status, 200, 'Isolated Auth must deliver to the capture mailbox.');
+async function deliveredInviteToken(recipient) {
   const list = await fetch(new URL('/api/v1/messages', inviteInbox));
   assert.ok(list.ok, 'The capture mailbox must list messages.');
   const { messages } = await list.json();
@@ -125,6 +119,9 @@ try {
   for (const role of ['anon','authenticated']) {
     assert.equal(sql(`select has_function_privilege('${role}','public.exm_member_roster_claim_accept(text,text)','EXECUTE');`), 'f');
   }
+  const sendInvite = (id, session, contactVerified = true, requestOrigin = origin) =>
+    platform('roster_claim_send_invite', { id, contactVerified, email: 'ignored@example.test' }, session, env, requestOrigin);
+  assert.equal(sql("select has_function_privilege('authenticated','public.exm_member_roster_invite_dispatch(text,uuid,text)','execute');"), 'f');
   const receipt = await requestClaim(roster, email);
   const losingReceipt = await requestClaim(roster, otherEmail);
   const secondReceipt = await requestClaim(secondRoster, secondEmail);
@@ -140,6 +137,11 @@ try {
   const rejected = items.find(item => item.email === otherEmail && item.handle === secondRoster);
   assert.equal(first.evidence, 'Fixture music profile');
   await claimStatus(receipt, 'pending');
+  assert.equal((await sendInvite(first.id)).status, 401);
+  assert.equal((await sendInvite(first.id, otherSession)).status, 403);
+  assert.equal((await sendInvite(first.id, founderSession, false)).status, 400);
+  assert.equal((await sendInvite(first.id, founderSession, true, 'https://unrelated.test')).status, 403);
+  assert.equal((await sendInvite(first.id, founderSession)).status, 409);
   assert.equal((await review('link', first.id, founderSession)).status, 409);
   assert.equal((await review('approve', first.id, otherSession)).status, 403);
   assert.equal((await review('approve', first.id, founderSession)).status, 200);
@@ -153,7 +155,31 @@ try {
   const expiredToken = await makeInvite(expiredEmail);
   sql(`update auth.users set confirmation_sent_at=now()-interval '7 days' where email='${expiredEmail}';`);
   assert.equal((await member('signup-invite', { ...ageConsent, token: expiredToken })).status, 401);
-  const token = inviteInbox ? await makeDeliveredInvite(email) : await makeInvite(email);
+  assert.equal((await sendInvite(second.id, founderSession)).status, 409);
+  let testToken;
+  let providerRequests = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (input !== env.EXM_MEMBER_AUTH_URL + '/invite') return originalFetch(input, init);
+    providerRequests += 1;
+    assert.deepEqual(JSON.parse(init.body), { email });
+    if (inviteInbox) return originalFetch(input, init);
+    testToken = await makeInvite(email);
+    return Response.json({ invited: true });
+  };
+  try {
+    const results = await Promise.all([sendInvite(first.id, founderSession), sendInvite(first.id, founderSession)]);
+    assert.ok(results.some(result => result.status === 200));
+    assert.ok(results.every(result => [200,409].includes(result.status)));
+    for (const result of results.filter(item => item.ok)) assert.deepEqual(await result.json(), { status: 'submitted' });
+    assert.deepEqual(await (await sendInvite(first.id, founderSession)).json(), { status: 'submitted' });
+    assert.equal(providerRequests, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(sql(`select count(*) from exm_member.roster_claim_requests where handle='${roster}'
+    and native_invite_submitted_at is not null and status='approved';`), '1');
+  const token = inviteInbox ? await deliveredInviteToken(email) : testToken;
   const invite = { ...ageConsent, token };
   assert.equal((await member('signup-invite', invite, otherSession)).status, 409);
   assert.equal((await member('signup-invite', invite, '', { ...env, EXM_PUBLIC_SIGNUP: '' })).status, 404);
@@ -262,6 +288,7 @@ try {
     console.log('PASS: production-baseline Worker remains compatible and the new Worker uses only reviewed claims.');
   }
   if (inviteInbox) console.log('PASS: custom Supabase invitation delivered to isolated SMTP inbox and used for signup.');
+  console.log('PASS: founder-only new-account invitation dispatch, verified-contact confirmation, existing-account denial, and concurrent duplicate prevention.');
   console.log('PASS: isolated new-account and existing-account claims, private receipts and queue, Founder-only review, invite expiry and replay, setup and sign-in, immutable history and no duplicate profiles.');
 } finally {
   sql(`begin;
