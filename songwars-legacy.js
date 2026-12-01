@@ -142,7 +142,6 @@ const resultLinks = new Map([
   ['songwars-history', 'results'], ['event-board', 'calendar'],
   ['legacy-bracket', 'bracket'], ['legacy-participants', 'bracket'], ['legacy-judging', 'results'],
   ['calendar-event-songwars-iii', 'double-impact'],
-  ['calendar-event-songwars-iv', 'featured-event'],
 ]);
 
 const publishedScore = match => match.outOf == null ? null : match.score + '–' + match.opponentScore + ' / ' + match.outOf;

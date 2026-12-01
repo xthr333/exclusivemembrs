@@ -128,8 +128,10 @@
   const panels = [...document.querySelectorAll('[data-panel]')];
   const viewLinks = [...document.querySelectorAll('[data-view]')];
   const signedOut = byId('hub-signed-out');
+  const createAccount = byId('hub-create-account');
   if (window.EXMPublicSignup === true) {
     byId('hub-signup-policy').textContent = 'New members age 13 or older can create an EXM account.';
+    createAccount.hidden = false;
   }
   const rankingForm = byId('rankings-filter');
   const catalogButton = byId('catalog-switch');
@@ -561,6 +563,7 @@
     const signInLink = byId('hub-sign-in');
     signInLink.href = view === 'rewards' ? 'account.html?next=' + (inventory ? 'inventory' : 'rewards') : 'account.html';
     signInLink.textContent = view === 'rewards' ? 'Sign in to Rewards Shop' : 'Sign in';
+    createAccount.href = signInLink.getAttribute('href') + '#create-account';
     signedOut.hidden = true;
     panels.forEach(panel => { panel.hidden = true; });
     byId('hub-my-profile').hidden = true;

@@ -20,6 +20,7 @@ const merged=mergeUpdates([
  {id:'old1',headline:'SIGN UP FOR RESIDENCY EARLY ACCESS',description:'Register now'},
  {id:'old2',headline:'Residency preview',description:'Applications and payments remain closed.'},
  {id:'old3',headline:'OFFICIAL JUDGE PANEL CONFIRMED.'},
+ {id:'old4',headline:'SongWars IV: Free For All',description:'Solo artists can register interest.'},
  {id:'fresh',headline:'New music',created_at:'2026-11-07',description:'An actual owner update'},
  {id:'duplicate',headline:'New music',created_at:'2026-11-06'},
 ]);
@@ -71,7 +72,7 @@ for(const photo of photoSources.photos){
 const home=fs.readFileSync(path.join(root,'index.html'),'utf8');
 // Keep the destinations themselves in reading/tab order; CSS order alone is not enough.
 const invite=fs.readFileSync(path.join(root,'config.js'),'utf8').match(/DISCORD_URL:\s*"([^"]+)"/)[1];
-const season4=eventPage.match(/href="(https:[^"]+\/season-4)"/)[1];
+const season4=eventPage.match(/id="featured-event" href="(https:[^"]+\/season-4\/apply)"/)[1];
 const hero=home.split('<div class="event-entry-actions">')[1].split('</div>')[0];
 const heroLinks=[...hero.matchAll(/<a\b[^>]*?href="([^"]+)"/g)].map(m=>m[1]);
 assert.deepEqual(heroLinks,['events.html','https://exclusivemembrs.com/account#create-account']);
@@ -80,19 +81,19 @@ assert.ok(hero.includes('Join EXM'));
 assert.ok(!home.includes(season4));
 const campaign = JSON.parse(fs.readFileSync(path.join(root,'content/featured-campaign.json'),'utf8'));
 assert.equal(campaign.actionUrl, season4);
-assert.equal(campaign.status, 'Interest open');
+assert.equal(campaign.status, 'Applications open');
 assert.ok(eventPage.includes("<title>EXM Events · SongWars Competition Leaderboard"));
-assert.ok(eventPage.includes('first-time SongWars judges'));
-assert.ok(eventPage.includes('Winner gets a prize.'));
-assert.equal(eventPage.split(campaign.actionUrl).length, 3); // Featured action and calendar entry share the authoritative intake.
+assert.ok(eventPage.includes('Four unreleased original songs'));
+assert.ok(eventPage.includes('$25 cash prize'));
+assert.equal(JSON.parse(fs.readFileSync(path.join(root,'content/events.json'),'utf8'))[0].links.artist, campaign.actionUrl);
 assert.ok(eventPage.includes('id="calendar"'));
-assert.ok(eventPage.includes('does not reserve a bracket spot'));
+assert.ok(eventPage.includes('subject to EXM approval'));
 assert.ok(eventPage.includes('Audience votes do not affect the outcome.'));
 assert.ok(eventPage.includes('Moderators and spectators'));
 assert.ok(eventPage.includes('id="recent-results"'));
 const sections=[...home.split('<main id="main">')[1].split('</main>')[0].matchAll(/<section\b([^>]*)>/g)].map(m=>m[1]);
 assert.deepEqual(sections.map(section => section.match(/ id="([^"]+)"/)?.[1]), [
- undefined, 'shop-exm', undefined,
+ undefined, undefined, 'shop-exm', undefined,
 ]);
 for(const f of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){
  const page=fs.readFileSync(path.join(root,f),'utf8');

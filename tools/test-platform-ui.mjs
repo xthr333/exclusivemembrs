@@ -52,6 +52,8 @@ try {
   const updatesStatus = page.locator('#updates-status');
   await updatesStatus.getByText('Showing saved announcements. Live updates are temporarily unavailable.').waitFor();
   await page.locator('#updatesFeed').getByRole('heading', { name: 'BALLHOGS WIN DOUBLE IMPACT.' }).waitFor();
+  const update = page.locator('#updatesFeed article').filter({ hasText: 'SongWars IV applications are open' });
+  assert.equal(await update.locator('time').innerText(), 'November 30, 2026');
   assert.equal(await page.locator('#updatesFeed').getAttribute('aria-busy'), 'false');
   const unavailableSnapshot = route => route.abort();
   await page.route('**/updates.json', unavailableSnapshot);
@@ -171,13 +173,16 @@ try {
   assert.equal(await calendarLink.getAttribute('aria-current'), 'location');
   assert.equal(await page.locator('#leaderboard').isVisible(), false);
   const calendar = page.locator('#calendar');
-  assert.equal(await calendar.getByRole('link', { name: 'Express interest' }).getAttribute('href'),
-    'https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4');
+  assert.equal(await calendar.getByRole('link', { name: 'Apply as an artist' }).getAttribute('href'),
+    'https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4/apply');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await calendar.getByRole('link', { name: 'Read recap' }).click();
   await page.getByRole('heading', { name: 'Results', exact: true, level: 1 }).waitFor();
   await page.goBack();
   await page.getByRole('heading', { name: 'EXM events', level: 1 }).waitFor();
+  await page.goto(origin + '/index.html');
+  await page.getByRole('link', { name: 'View requirements and apply' }).click();
+  await calendar.getByText('Applications open · Event date tentative').waitFor();
   await page.route('**/songwars-legacy.json', route => route.abort());
   await page.goto(origin + '/events.html#calendar-live');
   await calendar.getByRole('heading', { name: 'Live', exact: true }).waitFor();
@@ -311,10 +316,14 @@ try {
     const profile = await context.newPage();
     await profile.setViewportSize({ width: 320, height: 640 });
     const longName = 'LocalArtist'.repeat(5);
-    await profile.route('**/api/members/public-profile?**', route => route.fulfill({ json: { profile: {
+    let profileRequests = 0;
+    await profile.route('**/api/members/public-profile?**', route => {
+      if (++profileRequests === 1) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: { profile: {
       username: 'local-artist', displayName: longName, bio: 'Local profile', creativeRoles: [],
       verifiedActivity: [], links: ['invalid legacy link', 'https://portfolio.example.com/work'], staffRoles: [], followers: 0, following: 0,
-    } } }));
+      } } });
+    });
     const progress = { level: 2, rank: 'New Member', xp: 125, nextLevelXp: 200, levelFloor: 100 };
     let request = 0;
     await profile.route('**/api/platform/public_progress?**', route => {
@@ -326,6 +335,7 @@ try {
       } : {} } });
     });
     await profile.goto(origin + '/member.html?username=local-artist');
+    await profile.getByRole('button', { name: 'Retry profile', exact: true }).click();
     const name = profile.getByRole('heading', { name: longName, exact: true });
     const retryProgress = profile.getByRole('button', { name: 'Retry profile progress' });
     await name.waitFor();
@@ -356,7 +366,7 @@ try {
   assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
   assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
   await fallback.goto(origin + '/events.html#calendar');
-  await fallback.locator('#calendar').getByRole('link', { name: 'Express interest' }).waitFor();
+  await fallback.locator('#calendar').getByRole('link', { name: 'Apply as an artist' }).waitFor();
   await fallback.goto(origin + '/updates.html');
   const noScriptUpdates = fallback.locator('noscript .system-message');
   assert.equal(await noScriptUpdates.isVisible(), true);

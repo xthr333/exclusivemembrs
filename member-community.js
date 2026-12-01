@@ -163,7 +163,9 @@ import { normalizeProfileLink } from './profile-links.js';
         status.textContent = results.children.length ? '' : 'No Membrs match this search.';
       } catch {
         if (request === requestNumber) {
-          status.textContent = 'Public member accounts are temporarily unavailable.';
+          status.textContent = results.children.length
+            ? 'Showing the saved roster. Community profiles are temporarily unavailable.'
+            : 'Could not load community profiles. Try searching again.';
           more.hidden = !after;
         }
       } finally {
@@ -180,6 +182,7 @@ import { normalizeProfileLink } from './profile-links.js';
   const details = byId('public-profile');
   if (details) {
     const status = byId('public-profile-status');
+    const retry = byId('profile-retry');
     const button = byId('public-profile-follow');
     const block = byId('public-profile-block');
     const name = byId('member-name');
@@ -311,7 +314,17 @@ import { normalizeProfileLink } from './profile-links.js';
         block.disabled = false;
       }
     });
-    status.textContent = 'Loading profile…';
-    load().catch(() => { status.textContent = 'Member profiles are temporarily unavailable.'; });
+    async function openProfile() {
+      retry.hidden = true;
+      status.textContent = 'Loading profile…';
+      try {
+        await load();
+      } catch {
+        status.textContent = 'Could not load this profile. Try again.';
+        retry.hidden = false;
+      }
+    }
+    retry.addEventListener('click', openProfile);
+    openProfile();
   }
 })();
