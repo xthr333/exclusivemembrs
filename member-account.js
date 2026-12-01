@@ -24,6 +24,9 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
   const recoveryReference = byId('member-recovery-reference');
   const accountTitle = byId('account-title');
   const accountParams = new URLSearchParams(location.search);
+  const invitePage = accountParams.get('invite') === '1';
+  let inviteToken = invitePage && location.hash.startsWith('#invite=') ? location.hash.slice(8) : '';
+  if (inviteToken) history.replaceState(history.state, '', '#create-account');
   const oauthOwnerTest = window.EXMHostedMode === 'members' && window.EXMOAuthOwnerTest === true &&
     accountParams.get('oauth-test') === '1';
   const nextView = accountParams.get('next');
@@ -215,7 +218,7 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
   }
 
   function showAccountEntry(focusHeading = false) {
-    const showSignup = location.hash === '#create-account' || (!location.hash && signupRehearsal);
+    const showSignup = location.hash === '#create-account' || (!location.hash && (signupRehearsal || invitePage));
     signIn.hidden = showSignup;
     createAccount.hidden = !showSignup;
     const panel = showSignup ? createAccount : signIn;
@@ -321,6 +324,11 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     const verify = byId('public-signup-verify');
     const finish = byId('public-signup-finish');
     const signupFeedback = createAccount.querySelector('.account-feedback');
+    const emailInput = byId('public-signup-email');
+    const emailField = emailInput.closest('.field');
+    const startButton = start.querySelector('button[type="submit"]');
+    const inviteHelp = byId('public-invite-help');
+    const inviteResumeKey = 'exm:invite:accepted';
     const pendingEmailKey = 'exm:signup:pending-email:' + (signupRehearsal ? 'rehearsal' : 'public');
     let signupEmail = '';
     const rememberPendingEmail = email => {
@@ -334,6 +342,20 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     const showSignupStep = step => {
       for (const form of [start, verify, finish]) form.hidden = form !== step;
       if (!createAccount.hidden) step.querySelector('input').focus();
+    };
+    const showInviteFields = active => {
+      emailField.hidden = active;
+      emailInput.required = !active;
+      inviteHelp.hidden = !active;
+      startButton.textContent = active ? 'Accept invitation' : 'Send verification code';
+    };
+    const rememberAcceptedInvite = accepted => {
+      try {
+        if (accepted) sessionStorage.setItem(inviteResumeKey, 'yes');
+        else sessionStorage.removeItem(inviteResumeKey);
+      } catch {
+        // The verified signup cookie remains usable if browser storage is blocked.
+      }
     };
     const showSignupError = (code, data, fallback) => {
       if (code === 403 && data.error === 'Public signup is closed.') {
@@ -351,17 +373,39 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
 
     unavailable.hidden = true;
     signupPanel.hidden = false;
+    showInviteFields(Boolean(inviteToken));
+    let resumeInvite = false;
     try {
       signupEmail = sessionStorage.getItem(pendingEmailKey) || '';
+      resumeInvite = invitePage && !inviteToken && sessionStorage.getItem(inviteResumeKey) === 'yes';
     } catch {
       // There is no saved step to restore if the browser blocks storage.
     }
-    if (signupEmail) {
+    if (resumeInvite) {
+      showSignupStep(finish);
+    } else if (signupEmail && !inviteToken) {
       verify.reset();
       showSignupStep(verify);
     }
 
     onSubmit(start, async formData => {
+      if (inviteToken) {
+        const { code, data } = await request('signup-invite', {
+          token: inviteToken, birthDate: formData.birthDate, privacyAccepted: formData.privacyAccepted === 'on',
+        });
+        if (code !== 200 || data.verified !== true) {
+          showSignupError(code, data, 'Could not accept the invitation. Try again.');
+          return;
+        }
+        inviteToken = '';
+        signupEmail = '';
+        rememberPendingEmail('');
+        rememberAcceptedInvite(true);
+        start.reset();
+        signupFeedback.textContent = 'Invitation accepted. Choose a username and password.';
+        showSignupStep(finish);
+        return;
+      }
       const { code, data } = await request('signup', {
         email: formData.email, birthDate: formData.birthDate, privacyAccepted: formData.privacyAccepted === 'on',
       });
@@ -389,6 +433,8 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     onSubmit(finish, async formData => {
       const { code, data } = await request('signup-complete', formData);
       if (code === 201) {
+        rememberAcceptedInvite(false);
+        showInviteFields(false);
         finish.reset();
         signInAfterSignup(signupEmail);
         signIn.querySelector('.account-feedback').textContent = data.message || 'Account created. Sign in to save your recovery codes.';
@@ -396,6 +442,8 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
         signupFeedback.textContent = '';
         showSignupStep(start);
       } else if (code === 401) {
+        rememberAcceptedInvite(false);
+        showInviteFields(false);
         showSignupError(code, data, 'Request a new verification code to continue.');
         finish.reset();
         byId('public-signup-email').value = signupEmail;

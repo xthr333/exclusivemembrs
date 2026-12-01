@@ -72,6 +72,7 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
     if (action === 'signup-verify') {
       return body.code === '123456' ? json(200, { verified: true }) : json(401, { error: 'This signup code is invalid or expired.' });
     }
+    if (action === 'signup-invite') return json(200, { verified: true });
     if (action === 'signup-complete') return json(201, { message: 'Account created. Sign in to save your one-time recovery codes.' });
     if (action === 'roster-credits') return json(200, { entries: [] });
     return json(404, {});
@@ -142,6 +143,23 @@ try {
   await create.click();
   await open.page.locator('#public-signup-start').waitFor();
   await open.page.close();
+
+  const fixtureInvite = 'a'.repeat(56);
+  const invite = await openAccount({ publicSignup: true, query: '?invite=1#invite=' + fixtureInvite });
+  assert.equal(new URL(invite.page.url()).hash, '#create-account');
+  const inviteStart = invite.page.locator('#public-signup-start');
+  assert.equal(await inviteStart.getByLabel('Email', { exact: true }).isVisible(), false);
+  await inviteStart.getByLabel('Date of birth').fill('2000-06-15');
+  await inviteStart.getByRole('checkbox').check();
+  await inviteStart.getByRole('button', { name: 'Accept invitation' }).click();
+  await invite.page.getByRole('heading', { name: 'Finish your account' }).waitFor();
+  await invite.page.reload();
+  await invite.page.getByRole('heading', { name: 'Finish your account' }).waitFor();
+  assert.deepEqual(invite.calls.filter(call => call.action === 'signup-invite').map(call => call.body), [
+    { token: fixtureInvite, birthDate: '2000-06-15', privacyAccepted: true },
+  ]);
+  assert.deepEqual(await invite.page.evaluate(() => Object.entries(sessionStorage)), [['exm:invite:accepted', 'yes']]);
+  await invite.page.close();
 
   const events = await openAccount({ mode: 'events' });
   await events.page.getByText('Need help signing in?', { exact: true }).click();

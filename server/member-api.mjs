@@ -166,6 +166,7 @@ function provider(env) {
       ? request(authURL, '/otp', anon, { email, create_user: false })
       : request(authURL, '/resend', anon, { email, type: 'signup' }),
     verifySignupCode: (email, token) => request(authURL, '/verify', anon, { email, token, type: 'email' }),
+    verifyInvite: token_hash => request(authURL, '/verify', anon, { token_hash, type: 'invite' }),
     signIn: payload => request(authURL, '/token?grant_type=password', anon, payload),
   };
 }
@@ -260,12 +261,42 @@ async function verifyPublicSignup(db, request, body, enrollment) {
       result.user.email !== email || !result.user.email_confirmed_at) {
     throw new RequestError(401, 'This signup code is invalid or expired.');
   }
-  const scope = enrollment.public ? 'p' : 'r';
+  return issueSignupProof(db, id, enrollment.public ? 'p' : 'r', email);
+}
+
+async function issueSignupProof(db, id, scope, email = '') {
   const key = scope + '.' + id + '.' + (Math.floor(Date.now() / 1000) + signupCookieSeconds);
   const token = key + '.' + await db.digest('public_signup_verified', key + ':' + (scope === 'r' ? email : ''));
   return respond({ verified: true }, 200, {
     'Set-Cookie': signupCookie + '=' + token + '; ' + cookieAttributes + '; Max-Age=' + signupCookieSeconds,
   });
+}
+
+async function acceptSignupInvite(db, request, body) {
+  checkSignupAge(body.birthDate);
+  if (body.privacyAccepted !== true) throw new RequestError(400, 'Acknowledge the account privacy information to continue.');
+  const token = typeof body.token === 'string' ? body.token : '';
+  const invalid = () => new RequestError(401, 'This invitation is invalid, expired, or already used. Contact EXM for help.');
+  if (!/^[a-f0-9]{56,64}$/.test(token)) throw invalid();
+  const memberCookie = readCookie(request);
+  if (hexToken.test(memberCookie) && await db.rpc('session', { p_token: await sha256(memberCookie) })) {
+    throw new RequestError(409, 'Sign out of your current EXM account before accepting an invitation.');
+  }
+  await throttle(db, request, 'accept_signup_invite', token, [16, 4]);
+  let verified;
+  try {
+    verified = await db.verifyInvite(token);
+  } catch (error) {
+    if (error instanceof ProviderError && [400, 401, 403, 404, 422].includes(error.status)) throw invalid();
+    throw error;
+  }
+  const id = verified?.user?.id;
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id ?? '') ||
+      !verified.user.invited_at || !verified.user.email_confirmed_at || verified.user.is_anonymous) throw invalid();
+  // Keep the provider's UUID. The existing signup trigger creates its private
+  // profile and password in one transaction and rejects completion replays.
+  await db.updateSignupAccount(id, { app_metadata: { exm_registration_pending: true } });
+  return issueSignupProof(db, id, 'p');
 }
 
 async function finishPublicSignup(db, request, body, enrollment) {
@@ -503,6 +534,7 @@ export async function handleMemberRequest(request, env) {
   const url = new URL(request.url);
   const available = {
     '/api/members/signup': 'POST', '/api/members/signup-verify': 'POST', '/api/members/signup-complete': 'POST',
+    '/api/members/signup-invite': 'POST',
     '/api/members/login': 'POST',
     '/api/members/session': 'GET', '/api/members/logout': 'POST',
     '/api/members/profile': 'POST', '/api/members/recover': 'POST',
@@ -533,6 +565,7 @@ export async function handleMemberRequest(request, env) {
     public: hosted && env.EXM_MEMBER_MODE === 'members' && env.EXM_PUBLIC_SIGNUP === 'verified-email',
     rehearsalEmail: hosted ? signupRehearsalEmail(env) : '',
   };
+  if (path === '/api/members/signup-invite' && !enrollment.public) return respond({ error: 'Page not found.' }, 404);
   if (signupPaths.has(url.pathname) && !enrollment.public && !enrollment.rehearsalEmail &&
       !(fixtureSignup && url.pathname === '/api/members/signup')) {
     return respond({ error: 'Public signup is closed.' }, 403);
@@ -552,6 +585,7 @@ export async function handleMemberRequest(request, env) {
       return await (fixtureSignup ? signup(db, request, body) : beginPublicSignup(db, request, body, enrollment));
     }
     if (path === '/api/members/signup-verify') return await verifyPublicSignup(db, request, await readBody(request), enrollment);
+    if (path === '/api/members/signup-invite') return await acceptSignupInvite(db, request, await readBody(request));
     if (path === '/api/members/signup-complete') return await finishPublicSignup(db, request, await readBody(request), enrollment);
     if (path === '/api/members/login') return await login(db, request, await readBody(request), hosted, backupCodes);
     if (path === '/api/members/recover') return await recover(db, request, await readBody(request));

@@ -63,7 +63,19 @@ The public standings at `/standings` show ranking XP by period and category. Mem
 
 Switching hosted mode off preserves events, applications and member history. Review access and export needs through authorized Supabase tools. Existing SongWars forms and gates remain with their current provider.
 
-The public roster can display verified credits for an unclaimed profile. In production, the anchored Founder account is the only one that can publish events or review private applications. To link a roster profile, first verify ownership via EXM’s approved contact and have the person complete a private provider invitation. The Founder can then use **Verified roster claims** in the Events dashboard. Linking preserves existing accounts and ledgers. It grants no staff role and awards the earned-only champion badge only where the verified roster already records a championship.
+The public roster can display verified credits for an unclaimed profile. In production, the anchored Founder account is the only one that can publish events or review private applications. A roster claim starts with private identity verification and a Supabase Auth invitation. It preserves the roster route and history, grants no staff role, and adds the earned-only champion badge where the verified roster records a championship.
+
+### Private roster invitation onboarding
+
+After release approval, update only the Supabase Auth **Invite user** email template to use the production Account link below. Keep public signup and existing provider settings as configured. Verify the provider's existing invitation expiry and test the template with an authorized isolated recipient before sending a real invitation.
+
+```html
+<a href="https://exclusivemembrs.com/account?invite=1#invite={{ .TokenHash }}">Accept your EXM invitation</a>
+```
+
+Use **Authentication → Users → Invite user** only after verifying the recipient through EXM’s approved contact. The recipient opens the private invitation while signed out, completes the age and privacy step, chooses an available account username and password, and signs in with the invited email. The existing roster handle stays reserved. The invitation token is single-use at the provider and the verified password-setup cookie lasts ten minutes. If that cookie expires after acceptance, the recipient can use the regular Create Account email-code flow with the invited email to finish the pending setup.
+
+After the recipient confirms successful EXM sign-in, the Founder opens **Member Hub → Staff tools → Verified roster claims** and checks the roster handle and verified invitation email before linking. The claim rejects incomplete account setup. Keep the invitation and its token private. Retain the prior email template for rollback and stop sending new invitations if a release is rolled back.
 
 ## Events leaderboard correction
 

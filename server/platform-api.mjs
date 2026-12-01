@@ -325,6 +325,13 @@ export async function handlePlatformRequest(request, env) {
       const p_email = text(body.email, 254).toLowerCase();
       valid(matches(p_handle, usernamePattern) && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(p_email));
       await throttle(db, request, 'roster_link', p_token, [24, 12]);
+      const actor = await db.rpc('session', { p_token });
+      if (!actor) return domainResponse({ error: 'signin' });
+      const profile = await db.rpc('public_profile', { p_username: actor.username, p_viewer: p_token });
+      if (profile?.founder !== true) return domainResponse({ error: 'forbidden' });
+      if (await db.rpc('public_signup_state', { p_email }) === 'confirmed') {
+        return domainResponse({ error: 'unverified_invite' });
+      }
       return domainResponse(await db.rpc('link_invited_roster', { p_token, p_handle, p_email }));
     }
     if (reading) {
