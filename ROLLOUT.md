@@ -82,7 +82,7 @@ After founder approval, save a private copy of the current Supabase Auth **Invit
 
 Apply the roster and invitation migrations in order through `20261201142905_exm_roster_claim_queue.sql` before releasing the Worker. Rehearse both branches with `tools/test-invite-onboarding.mjs` using isolated Auth, Data API and database fixtures. Set `EXM_INVITE_INBOX_URL` to a loopback Mailpit-compatible inbox to test actual SMTP delivery and use the rendered token for signup. The fixture uses synthetic `@example.test` addresses and bypasses all production SMTP. Verify delivery before sending any artist invitation.
 
-For rollback, pause invitations, restore the prior template, and roll back the Worker. Restore the previous private linker grants only if an approved rollback needs that older Worker route. Preserve queued requests and finalized ownership records.
+For rollback, pause invitations, restore the prior template, and roll back the Worker. The migration preserves the legacy service-only linker for the preceding Worker and for rollback. The new Worker uses the reviewed claim endpoints exclusively. Preserve queued requests and finalized ownership records.
 
 ## Events leaderboard correction
 

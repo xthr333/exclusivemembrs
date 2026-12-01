@@ -22,10 +22,13 @@ const expiredEmail = 'expired-' + suffix + '@example.test';
 const ownerEmail = 'founder-' + suffix + '@example.test';
 const otherEmail = 'other-' + suffix + '@example.test';
 const password = 'Invitation fixture password ' + suffix;
+const legacyRoster = 'legacy-' + suffix;
+const legacyWorker = process.env.EXM_LEGACY_WORKER_MODULE
+  ? (await import(process.env.EXM_LEGACY_WORKER_MODULE)).default : null;
 const origin = 'https://exclusivemembrs.com';
 const ip = '198.51.100.' + (Number.parseInt(suffix.slice(0, 2), 16) % 254 + 1);
-const send = (area, action, data, cookie, config = env, requestOrigin = origin) =>
-  worker.fetch(new Request(origin + '/api/' + area + '/' + action, {
+const send = (area, action, data, cookie, config = env, requestOrigin = origin, app = worker) =>
+  app.fetch(new Request(origin + '/api/' + area + '/' + action, {
     method: data === undefined ? 'GET' : 'POST',
     headers: { 'CF-Connecting-IP': ip, Origin: requestOrigin, Cookie: cookie || '', 'Content-Type': 'application/json' },
     body: data === undefined ? undefined : JSON.stringify(data),
@@ -240,14 +243,32 @@ try {
     where handle='${secondRoster}' and route='/fixture-producer';`), '1');
   assert.equal(sql(`select count(*) from exm_member.profiles p join auth.users u on p.id=u.id where u.email='${email}';`), '1');
   assert.equal(sql(`select count(*) from exm_member.roster_credits where handle='${roster}' and route='/legacy';`), '1');
+  if (legacyWorker) {
+    sql(`insert into exm_member.reserved_handles(username) values ('${legacyRoster}');
+      insert into exm_member.roster_credits(handle,credit,category,route)
+      values ('${legacyRoster}','Legacy Worker test','artist','/legacy?artist=${legacyRoster}');`);
+    const claim = { handle: legacyRoster, email: otherEmail };
+    const oldLink = session => send('platform', 'roster_link', claim, session, env, origin, legacyWorker);
+    assert.equal((await oldLink()).status, 401);
+    assert.equal((await oldLink(otherSession)).status, 403);
+    assert.equal((await oldLink(founderSession)).status, 409);
+    assert.equal((await platform('roster_link', claim, founderSession)).status, 404);
+    // Simulate a previously invited and verified identity using only the local fixture.
+    sql(`update auth.users set invited_at=email_confirmed_at where id='${other.id}';`);
+    assert.equal((await oldLink(founderSession)).status, 200);
+    assert.equal((await oldLink(founderSession)).status, 409);
+    assert.equal(sql(`select count(*) from exm_member.roster_credits
+      where handle='${legacyRoster}' and profile_id='${other.id}';`), '1');
+    console.log('PASS: production-baseline Worker remains compatible and the new Worker uses only reviewed claims.');
+  }
   if (inviteInbox) console.log('PASS: custom Supabase invitation delivered to isolated SMTP inbox and used for signup.');
   console.log('PASS: isolated new-account and existing-account claims, private receipts and queue, Founder-only review, invite expiry and replay, setup and sign-in, immutable history and no duplicate profiles.');
 } finally {
   sql(`begin;
     delete from exm_member.roster_claim_requests where handle in ('${roster}','${secondRoster}');
     delete from exm_member.roster_titles where handle='${roster}';
-    delete from exm_member.roster_credits where handle in ('${roster}','${secondRoster}');
-    delete from exm_member.reserved_handles where username in ('${roster}','${secondRoster}');
+    delete from exm_member.roster_credits where handle in ('${roster}','${secondRoster}','${legacyRoster}');
+    delete from exm_member.reserved_handles where username in ('${roster}','${secondRoster}','${legacyRoster}');
     ${ownerId ? `delete from exm_member.founder_authority where profile_id='${ownerId}';` : ''}
     delete from exm_member.audit where actor_id in (select id from auth.users where email in ('${email}','${secondEmail}','${ownerEmail}','${otherEmail}'));
     delete from exm_member.ledger where profile_id in (select id from auth.users where email in ('${email}','${secondEmail}'));

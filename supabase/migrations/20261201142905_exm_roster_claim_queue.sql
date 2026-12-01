@@ -181,6 +181,5 @@ revoke all on function exm_member.accept_roster_claim(text,text),
 grant execute on function exm_member.accept_roster_claim(text,text),
   public.exm_member_roster_claim_accept(text,text) to service_role;
 
--- Route claim finalization exclusively through founder review and its approval state.
-revoke execute on function public.exm_member_link_invited_roster(text,text,text) from service_role;
-revoke execute on function exm_member.link_invited_roster(text,text,text) from service_role;
+-- Keep the legacy service-role RPC available while the old Worker is deployed
+-- and for rollback. The new Worker exposes only the reviewed claim flow.
