@@ -1,3 +1,5 @@
+import { normalizeProfileLink } from './profile-links.js';
+
 (() => {
   const byId = id => document.getElementById(id);
   const rolesText = roles => roles.map(role => role[0].toUpperCase() + role.slice(1)).join(' · ');
@@ -161,7 +163,9 @@
         status.textContent = results.children.length ? '' : 'No Membrs match this search.';
       } catch {
         if (request === requestNumber) {
-          status.textContent = 'Public member accounts are temporarily unavailable.';
+          status.textContent = results.children.length
+            ? 'Showing the saved roster. Community profiles are temporarily unavailable.'
+            : 'Could not load community profiles. Try searching again.';
           more.hidden = !after;
         }
       } finally {
@@ -178,6 +182,7 @@
   const details = byId('public-profile');
   if (details) {
     const status = byId('public-profile-status');
+    const retry = byId('profile-retry');
     const button = byId('public-profile-follow');
     const block = byId('public-profile-block');
     const name = byId('member-name');
@@ -232,25 +237,25 @@
       byId('public-profile-team').textContent = profile.staffRoles.length
         ? 'EXM team · ' + profile.staffRoles.map(role => role.replaceAll('_', ' ')).join(' · ') : '';
       byId('public-champion').hidden = !profile.champion;
-      byId('public-profile-links').replaceChildren(...profile.links.map(value => {
-        const url = new URL(value);
+      byId('public-profile-links').replaceChildren(...profile.links.flatMap(value => {
+        const href = normalizeProfileLink(value);
+        if (!href) return [];
+        const url = new URL(href);
         const item = document.createElement('li');
-        if (url.protocol === 'https:') {
-          const link = document.createElement('a');
-          link.href = url.href;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          const host = url.hostname.replace(/^www\./, '');
-          const platforms = [
-            ['spotify.com', 'Spotify'], ['soundcloud.com', 'SoundCloud'], ['bandcamp.com', 'Bandcamp'],
-            ['youtube.com', 'YouTube'], ['youtu.be', 'YouTube'], ['instagram.com', 'Instagram'],
-            ['tiktok.com', 'TikTok'], ['twitch.tv', 'Twitch'], ['vimeo.com', 'Vimeo'],
-            ['behance.net', 'Behance'], ['github.com', 'GitHub'],
-          ];
-          link.textContent = platforms.find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host;
-          item.append(link);
-        }
-        return item;
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const host = url.hostname.replace(/^www\./, '');
+        const platforms = [
+          ['spotify.com', 'Spotify'], ['soundcloud.com', 'SoundCloud'], ['bandcamp.com', 'Bandcamp'],
+          ['youtube.com', 'YouTube'], ['youtu.be', 'YouTube'], ['instagram.com', 'Instagram'],
+          ['tiktok.com', 'TikTok'], ['twitch.tv', 'Twitch'], ['vimeo.com', 'Vimeo'],
+          ['behance.net', 'Behance'], ['github.com', 'GitHub'],
+        ];
+        link.textContent = platforms.find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host;
+        item.append(link);
+        return [item];
       }));
       const history = byId('public-profile-history');
       history.hidden = !profile.verifiedActivity.length;
@@ -309,7 +314,17 @@
         block.disabled = false;
       }
     });
-    status.textContent = 'Loading profile…';
-    load().catch(() => { status.textContent = 'Member profiles are temporarily unavailable.'; });
+    async function openProfile() {
+      retry.hidden = true;
+      status.textContent = 'Loading profile…';
+      try {
+        await load();
+      } catch {
+        status.textContent = 'Could not load this profile. Try again.';
+        retry.hidden = false;
+      }
+    }
+    retry.addEventListener('click', openProfile);
+    openProfile();
   }
 })();

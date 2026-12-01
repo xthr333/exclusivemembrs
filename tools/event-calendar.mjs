@@ -1,16 +1,31 @@
 const views = [
-  { id: 'upcoming', title: 'Upcoming', empty: 'There are no upcoming events on the calendar.', actions: ['interest', 'registration', 'rsvp', 'tickets'] },
+  { id: 'upcoming', title: 'Upcoming', empty: 'There are no upcoming events on the calendar.', actions: ['interest', 'registration', 'artist', 'judge', 'staff', 'rsvp', 'tickets'] },
   { id: 'live', title: 'Live', empty: 'No live events are listed.', actions: ['stream', 'rsvp', 'tickets'] },
   { id: 'past', title: 'Past', empty: 'Event recaps will appear here.', actions: ['replay', 'recap'] },
 ];
 const labels = new Map(Object.entries({
-  interest: 'Express interest', registration: 'Register', rsvp: 'RSVP', tickets: 'Tickets',
+  interest: 'Express interest', registration: 'Register', artist: 'Apply as an artist', judge: 'Judge application', staff: 'Event staff application',
+  rsvp: 'RSVP', tickets: 'Tickets',
   stream: 'Watch live', replay: 'Watch replay', recap: 'Read recap',
 }));
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => value.replace(/[&<>"']/g, character => entities[character]);
+const nonEmpty = value => typeof value === 'string' && Boolean(value.trim());
+const zonedTime = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-]\d{2}:\d{2})$/;
+
+function validDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+
+function validDetail(detail) {
+  if (!detail || !nonEmpty(detail.label) || !nonEmpty(detail.value)) return false;
+  const time = detail.datetime;
+  return time === undefined || (typeof time === 'string' && zonedTime.test(time) &&
+    validDate(time.slice(0, 10)) && Number.isFinite(Date.parse(time)));
+}
 
 function safeLink(value) {
   if (typeof value !== 'string' || value !== value.trim()) return false;
@@ -34,12 +49,12 @@ function validate(events) {
       throw new Error('Each event needs a unique ID, title, summary and valid status.');
     }
     ids.add(event.id);
-    if (event.date !== undefined) {
-      const timestamp = Date.parse(event.date);
-      if (typeof event.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(event.date) ||
-          !Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== event.date) {
-        throw new Error(event.id + ': use a real calendar date in YYYY-MM-DD format.');
-      }
+    if ((event.statusLabel !== undefined && !nonEmpty(event.statusLabel)) ||
+        (event.details !== undefined && (!Array.isArray(event.details) || !event.details.every(validDetail)))) {
+      throw new Error(event.id + ': use labeled details and valid timestamps with an explicit time zone.');
+    }
+    if (event.date !== undefined && !validDate(event.date)) {
+      throw new Error(event.id + ': use a real calendar date in YYYY-MM-DD format.');
     }
     if (!event.links || typeof event.links !== 'object' || Array.isArray(event.links) ||
         !Object.entries(event.links).every(([kind, url]) => labels.has(kind) && safeLink(url))) {
@@ -53,8 +68,14 @@ function card(event, actions) {
     '<li><a class="text-link" href="' + escape(event.links[kind]) + '">' +
     (kind === 'interest' && event.links[kind].startsWith('#') ? 'Interest details' : labels.get(kind)) + '</a></li>');
   const time = event.date ? '<p><time datetime="' + event.date + '">' + dateFormat.format(new Date(event.date)) + '</time></p>' : '';
+  const status = event.statusLabel ? '<p class="calendar-status">' + escape(event.statusLabel) + '</p>\n' : '';
+  const details = event.details?.length ? '<dl class="calendar-details">\n' + event.details.map(detail => {
+    const value = escape(detail.value);
+    return '<div><dt>' + escape(detail.label) + '</dt><dd>' + (detail.datetime
+      ? '<time datetime="' + escape(detail.datetime) + '">' + value + '</time>' : value) + '</dd></div>';
+  }).join('\n') + '\n</dl>\n' : '';
   return '<article class="events-result calendar-card" id="calendar-event-' + event.id + '">\n' +
-    '<h3>' + escape(event.title) + '</h3>\n' + (time ? time + '\n' : '') + '<p>' + escape(event.summary) + '</p>\n' +
+    status + '<h3>' + escape(event.title) + '</h3>\n' + (time ? time + '\n' : '') + '<p>' + escape(event.summary) + '</p>\n' + details +
     (links.length ? '<ul class="calendar-links">' + links.join('') + '</ul>\n' : '') + '</article>';
 }
 

@@ -52,6 +52,8 @@ try {
   const updatesStatus = page.locator('#updates-status');
   await updatesStatus.getByText('Showing saved announcements. Live updates are temporarily unavailable.').waitFor();
   await page.locator('#updatesFeed').getByRole('heading', { name: 'BALLHOGS WIN DOUBLE IMPACT.' }).waitFor();
+  const update = page.locator('#updatesFeed article').filter({ hasText: 'SongWars IV applications are open' });
+  assert.equal(await update.locator('time').innerText(), 'November 30, 2026');
   assert.equal(await page.locator('#updatesFeed').getAttribute('aria-busy'), 'false');
   const unavailableSnapshot = route => route.abort();
   await page.route('**/updates.json', unavailableSnapshot);
@@ -79,6 +81,9 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   assert.equal(await menu.evaluate(node => node === document.activeElement), true);
+  await menu.click();
+  await page.getByRole('link', { name: 'Explore Events', exact: true }).focus();
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'The mobile menu closes as focus leaves navigation.');
   await menu.click();
   await navEvents.click();
   await page.waitForURL(origin + '/events.html');
@@ -168,13 +173,16 @@ try {
   assert.equal(await calendarLink.getAttribute('aria-current'), 'location');
   assert.equal(await page.locator('#leaderboard').isVisible(), false);
   const calendar = page.locator('#calendar');
-  assert.equal(await calendar.getByRole('link', { name: 'Express interest' }).getAttribute('href'),
-    'https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4');
+  assert.equal(await calendar.getByRole('link', { name: 'Apply as an artist' }).getAttribute('href'),
+    'https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4/apply');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await calendar.getByRole('link', { name: 'Read recap' }).click();
   await page.getByRole('heading', { name: 'Results', exact: true, level: 1 }).waitFor();
   await page.goBack();
   await page.getByRole('heading', { name: 'EXM events', level: 1 }).waitFor();
+  await page.goto(origin + '/index.html');
+  await page.getByRole('link', { name: 'View requirements and apply' }).click();
+  await calendar.getByText('Applications open · Event date tentative').waitFor();
   await page.route('**/songwars-legacy.json', route => route.abort());
   await page.goto(origin + '/events.html#calendar-live');
   await calendar.getByRole('heading', { name: 'Live', exact: true }).waitFor();
@@ -185,7 +193,8 @@ try {
     const eventID = 'f588fed2-2af3-41fc-9d3d-79751f0dcd99';
     const eventPayload = [
       { id: eventID, name: 'Fixture community stream', status: 'live', stream: 'https://example.test/live' },
-      { id: 'scheduled-fixture', name: 'Fixture meetup', status: 'scheduled', rsvp: 'https://example.test/rsvp' },
+      { id: 'scheduled-fixture', name: 'Fixture meetup', status: 'registration_open',
+        startsAt: '2026-11-29T18:00:00.000Z', applicationMode: 'artist', rsvp: 'https://example.test/rsvp' },
       { id: 'completed-fixture', name: 'Fixture game night', status: 'completed', replay: 'https://example.test/replay' },
       { id: 'draft-fixture', name: 'Fixture draft', status: 'draft' },
     ];
@@ -196,6 +205,21 @@ try {
     assert.equal(await live.locator('details').getAttribute('open'), '', 'Native event deep links open the details.');
     assert.equal(await live.locator('[data-calendar-empty]').isVisible(), false);
     await calendar.locator('[data-calendar-group="upcoming"]').getByText('Fixture meetup', { exact: false }).first().waitFor();
+    await calendar.getByText('Fixture meetup · registration open', { exact: true }).click();
+    const application = calendar.locator('#event-scheduled-fixture form');
+    assert.equal(await calendar.locator('#event-scheduled-fixture time').getAttribute('datetime'), '2026-11-29T18:00:00.000Z');
+    await application.getByLabel('Test display name').fill('Fixture Artist');
+    await application.getByLabel('Synthetic contact ending in .test').fill('artist@example.test');
+    await application.getByLabel('Discord username').fill('fixtureartist');
+    await application.getByLabel('Instagram handle or profile link').fill('fixtureartist');
+    await application.getByLabel('Public music link').fill('https://example.test/music');
+    for (const checkbox of await application.getByRole('checkbox').all()) await checkbox.check();
+    assert.ok((await application.getByRole('checkbox').first().boundingBox()).height < 24);
+    await page.route('**/api/platform/apply', route => route.fulfill({ status: 400, json: { error: 'Check your contact details.' } }));
+    await application.getByRole('button', { name: 'Submit test application' }).click();
+    await application.getByRole('status').getByText('Check your contact details.').waitFor();
+    assert.equal(await application.getByLabel('Test display name').inputValue(), 'Fixture Artist');
+    await page.unroute('**/api/platform/apply');
     await calendar.locator('[data-calendar-group="past"]').getByText('Fixture game night', { exact: false }).first().waitFor();
     assert.equal(await calendar.getByText('Fixture draft', { exact: false }).count(), 0);
     await page.unroute('**/api/platform/events');
@@ -292,10 +316,14 @@ try {
     const profile = await context.newPage();
     await profile.setViewportSize({ width: 320, height: 640 });
     const longName = 'LocalArtist'.repeat(5);
-    await profile.route('**/api/members/public-profile?**', route => route.fulfill({ json: { profile: {
+    let profileRequests = 0;
+    await profile.route('**/api/members/public-profile?**', route => {
+      if (++profileRequests === 1) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: { profile: {
       username: 'local-artist', displayName: longName, bio: 'Local profile', creativeRoles: [],
-      verifiedActivity: [], links: [], staffRoles: [], followers: 0, following: 0,
-    } } }));
+      verifiedActivity: [], links: ['invalid legacy link', 'https://portfolio.example.com/work'], staffRoles: [], followers: 0, following: 0,
+      } } });
+    });
     const progress = { level: 2, rank: 'New Member', xp: 125, nextLevelXp: 200, levelFloor: 100 };
     let request = 0;
     await profile.route('**/api/platform/public_progress?**', route => {
@@ -307,9 +335,13 @@ try {
       } : {} } });
     });
     await profile.goto(origin + '/member.html?username=local-artist');
+    await profile.getByRole('button', { name: 'Retry profile', exact: true }).click();
     const name = profile.getByRole('heading', { name: longName, exact: true });
     const retryProgress = profile.getByRole('button', { name: 'Retry profile progress' });
     await name.waitFor();
+    assert.equal(await profile.locator('#public-profile-links li').count(), 1);
+    assert.equal(await profile.getByRole('link', { name: 'portfolio.example.com' }).getAttribute('href'),
+      'https://portfolio.example.com/work');
     await retryProgress.focus();
     await profile.keyboard.press('Enter');
     await profile.getByRole('progressbar', { name: 'Progress to level 3' }).waitFor();
@@ -334,7 +366,7 @@ try {
   assert.equal(await fallback.locator('[data-roster-card]').count(), 11);
   assert.equal(await fallback.locator('#directory-filters').isVisible(), false);
   await fallback.goto(origin + '/events.html#calendar');
-  await fallback.locator('#calendar').getByRole('link', { name: 'Express interest' }).waitFor();
+  await fallback.locator('#calendar').getByRole('link', { name: 'Apply as an artist' }).waitFor();
   await fallback.goto(origin + '/updates.html');
   const noScriptUpdates = fallback.locator('noscript .system-message');
   assert.equal(await noScriptUpdates.isVisible(), true);

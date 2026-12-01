@@ -19,5 +19,14 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*", "/__exm*", "/events*", "/artists*", "/account*", "/member*", "/updates*"],
     "not_found_handling": "404-page"
+  },
+  "previews": {
+    "vars": {
+      "EXM_MEMBER_MODE": "off",
+      "EXM_MEMBER_RELEASE": "off",
+      "EXM_MEMBER_AUTH_URL": "https://exm-preview.invalid/auth/v1",
+      "EXM_MEMBER_DATA_URL": "https://exm-preview.invalid/rest/v1",
+      "EXM_MEMBER_ANON_KEY": "preview-disabled"
+    }
   }
 }

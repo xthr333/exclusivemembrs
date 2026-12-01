@@ -36,7 +36,9 @@ assert.match(readFileSync(resolve(out, 'index.html'), 'utf8'), /href="events.htm
 const eventsPage = readFileSync(resolve(out, 'events.html'), 'utf8');
 assert.match(eventsPage, /<h1 id="events-title">Leaderboard/);
 assert.match(eventsPage, /<section id="results" aria-labelledby="events-title" hidden>/);
-assert.match(eventsPage, /id="featured-event" href="https:\/\/songwars-s3-registration\.b26xkz4v97\.chatgpt\.site\/season-4"/);
+assert.match(eventsPage, /id="featured-event" href="https:\/\/songwars-s3-registration\.b26xkz4v97\.chatgpt\.site\/season-4\/apply"/);
+assert.match(eventsPage, /datetime="2026-12-07T23:59:00-05:00"/);
+assert.match(eventsPage, /datetime="2026-12-11T20:00:00-05:00"[^<]*>[^<]*Pending Instagram poll/);
 assert.ok(!existsSync(resolve(out, 'songwars-legacy-data.js')));
 assert.ok(!existsSync(resolve(out, 'content')));
 const event = {
@@ -57,6 +59,7 @@ assert.doesNotMatch(card('past-fixture'), /example\.com\/(interest|registration|
 assert.doesNotMatch(calendar, /Unreleased draft|calendar-event-unreleased/);
 assert.throws(() => renderEventCalendar([event, event]), /unique ID/);
 assert.throws(() => renderEventCalendar([{ ...event, date: '2025-02-29' }]), /real calendar date/);
+assert.throws(() => renderEventCalendar([{ ...event, details: [{ label: 'Start', value: 'Late', datetime: '2026-12-11T20:00:00' }] }]), /explicit time zone/);
 assert.throws(() => renderEventCalendar([{ ...event, links: { tickets: 'javascript:alert(1)' } }]), /public HTTPS/);
 assert.match(readFileSync(resolve(out, 'hall-of-fame.html'), 'utf8'), /BitchYouNotAYop/);
 const hall = readFileSync(resolve(out, 'hall-of-fame.html'), 'utf8');

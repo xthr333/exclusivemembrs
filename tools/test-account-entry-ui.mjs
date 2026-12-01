@@ -7,7 +7,7 @@ const origin = 'https://account.exm.test';
 const dist = resolve(import.meta.dirname, '../dist');
 const inbox = 'rehearsal@example.test';
 
-async function openAccount({ query = '', rehearsal = false, mode = 'members', oauth = false, ownerTest = false } = {}) {
+async function openAccount({ query = '', rehearsal = false, mode = 'members', oauth = false, ownerTest = false, publicSignup = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
   const calls = [];
   let signedIn = false;
@@ -17,7 +17,7 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
     if (requestOrigin !== origin) return route.abort();
     if (pathname === '/api/exm-mode.js') {
       return route.fulfill({ contentType: 'application/javascript', body:
-        'window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = false; window.EXMSignupRehearsal = ' + rehearsal +
+        'window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = ' + publicSignup + '; window.EXMSignupRehearsal = ' + rehearsal +
         '; window.EXMOAuthOwnerTest = ' + ownerTest + ';',
       });
     }
@@ -128,9 +128,20 @@ try {
   assert.equal(await off.page.locator('#member-xp').isVisible(), false);
   releaseAnonymousDashboard();
   await off.page.locator('#hub-signed-out').waitFor();
+  assert.equal(await off.page.locator('#hub-create-account').isVisible(), false);
   assert.equal(await off.page.locator('#daily-check-in').isVisible(), false);
   assert.equal(await off.page.locator('#hub-my-profile').isVisible(), false);
   await off.page.close();
+
+  const open = await openAccount({ publicSignup: true });
+  await open.page.route('**/api/platform/rewards', route => route.fulfill({ status: 401, json: {} }));
+  await open.page.goto(origin + '/member-hub.html#rewards');
+  const create = open.page.locator('#hub-signed-out').getByRole('link', { name: 'Create account' });
+  await create.waitFor();
+  assert.equal(await create.getAttribute('href'), 'account.html?next=rewards#create-account');
+  await create.click();
+  await open.page.locator('#public-signup-start').waitFor();
+  await open.page.close();
 
   const events = await openAccount({ mode: 'events' });
   await events.page.getByText('Need help signing in?', { exact: true }).click();

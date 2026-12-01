@@ -3,9 +3,18 @@
     "id": "songwars-iv",
     "title": "SongWars IV · Free For All",
     "status": "upcoming",
-    "summary": "Solo artist and first-time judge interest is open. The date and lineup are still to come.",
+    "summary": "Applications are open and subject to EXM approval. The 16-artist bracket is for U.S.-based solo artists. Single elimination, free entry, and a $25 cash prize for the winner.",
+    "statusLabel": "Applications open · Event date tentative",
+    "details": [
+      { "label": "Music deadline", "value": "Monday, December 7, 2026 at 11:59 PM ET", "datetime": "2026-12-07T23:59:00-05:00" },
+      { "label": "Music required", "value": "Four unreleased original songs. Follow the submission instructions on the artist application." },
+      { "label": "Proposed event", "value": "Friday, December 11, 2026 at 8:00 PM ET · Pending Instagram poll", "datetime": "2026-12-11T20:00:00-05:00" },
+      { "label": "Artist and judge check-in", "value": "7:30 PM ET on the proposed event date", "datetime": "2026-12-11T19:30:00-05:00" }
+    ],
     "links": {
-      "interest": "https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4"
+      "artist": "https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4/apply",
+      "judge": "https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4/apply/judge",
+      "staff": "https://songwars-s3-registration.b26xkz4v97.chatgpt.site/season-4/apply/staff"
     }
   },
   {

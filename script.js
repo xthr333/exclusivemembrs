@@ -6,6 +6,7 @@
   const nav = $('.navbar'), toggle = $('.nav-toggle'), links = $('.nav-links');
   const more = $('.platform-more'), moreSummary = more?.querySelector('summary');
   if (nav && toggle && links) {
+    const mobileNav = matchMedia('(max-width: 850px)');
     const closeNav = () => {
       links.classList.remove('open');
       toggle.setAttribute('aria-expanded', 'false');
@@ -22,6 +23,14 @@
     });
     document.addEventListener('click', event => {
       if (!nav.contains(event.target)) closeNav();
+    });
+    nav.addEventListener('focusout', event => {
+      if (event.relatedTarget && !nav.contains(event.relatedTarget)) closeNav();
+    });
+    mobileNav.addEventListener?.('change', event => {
+      const focused = document.activeElement;
+      closeNav();
+      if (event.matches && links.contains(focused)) toggle.focus();
     });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
@@ -46,7 +55,40 @@
   window.getEXMClient=()=>{if(!window.supabase||!cfg.SUPABASE_URL||!cfg.SUPABASE_PUBLISHABLE_KEY)return null;if(!window.__EXM_DB__)window.__EXM_DB__=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);return window.__EXM_DB__;};
   const safeUrl=url=>{if(!url)return"";const v=String(url).trim();return/^(https?:\/\/|mailto:|#|[a-z0-9_-]+\.html(?:[?#].*)?$)/i.test(v)?v:"";};
   const normalizeUpdate=u=>({id:String(u.id||u.created_at||u.date||"update"),created_at:u.created_at||u.date||"",category:u.category||"EXM",headline:u.headline||"EXM UPDATE",description:u.description||"",link_text:u.link_text||u.linkText||"OPEN",link_url:u.link_url||u.link||"",featured:Boolean(u.featured)});
-  const updateCard=raw=>{const u=normalizeUpdate(raw),article=document.createElement("article");article.className="transmission-card reveal";if(u.featured)article.classList.add("featured");const meta=document.createElement("div");meta.className="transmission-meta";meta.textContent=u.featured ? u.category + " · Featured" : u.category;const h=document.createElement("h3");h.textContent=u.headline;const p=document.createElement("p");p.textContent=u.description;article.append(meta,h,p);const href=safeUrl(u.link_url);if(href){const a=document.createElement("a");a.className="text-link";a.href=href;a.textContent=`${u.link_text} ↗`;if(/^https?:\/\//i.test(href)){a.target="_blank";a.rel="noopener noreferrer";}article.appendChild(a);}return article;};
+  const updateCard=raw=>{
+    const update=normalizeUpdate(raw),article=document.createElement("article");
+    article.className="transmission-card reveal";
+    if(update.featured)article.classList.add("featured");
+    const meta=document.createElement("div");
+    meta.className="transmission-meta";
+    meta.textContent=update.featured ? update.category + " · Featured" : update.category;
+    const timestamp=new Date(update.created_at);
+    if(Number.isFinite(timestamp.getTime())){
+      const time=document.createElement("time");
+      time.dateTime=update.created_at;
+      const timeZone=/^\d{4}-\d{2}-\d{2}$/.test(update.created_at) ? "UTC" : "America/New_York";
+      time.textContent=new Intl.DateTimeFormat("en-US",{dateStyle:"long",timeZone}).format(timestamp);
+      meta.append(time);
+    }
+    const heading=document.createElement("h3"),description=document.createElement("p");
+    heading.textContent=update.headline;
+    description.textContent=update.description;
+    article.append(meta,heading,description);
+    const href=safeUrl(update.link_url);
+    if(href){
+      const link=document.createElement("a");
+      link.className="text-link";
+      link.href=href;
+      link.textContent=update.link_text;
+      if(/^https?:\/\//i.test(href)){
+        link.textContent+=" ↗";
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+      }
+      article.append(link);
+    }
+    return article;
+  };
   const renderUpdates = (target, status, data, message) => {
     target.replaceChildren(...data.map(updateCard));
     status.textContent = message;
@@ -58,6 +100,7 @@
     if(["SONGWARS III — MAIN FIELD LOCKED.","OFFICIAL JUDGE PANEL CONFIRMED."].includes(u.headline))return false;
     // Retire superseded Residency launch-stage notices, not the owner's records.
     const text=`${u.headline} ${u.description}`;
+    if(/songwars\s+iv/i.test(u.headline)&&/register interest|express interest|interest is open/i.test(u.description+" "+u.link_text))return false;
     if(/songwars|song wars/i.test(text)&&/through the approved.duo music portal|uploaded through.*portal/i.test(text))return false;
     return !(/residency/i.test(text)&&/early access|applications and payments.*closed|public applications.*nov(?:ember)?\.? ?6/i.test(text));
   };

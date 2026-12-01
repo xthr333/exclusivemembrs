@@ -245,5 +245,27 @@
 .calendar-group { margin-block: 1rem 1.5rem; }
 .calendar-group h2 { margin-bottom: .4rem; font-size: clamp(1.45rem, 4vw, 2rem); }
 .calendar-group .events-result { border-radius: var(--platform-radius); }
+.event-calendar-list .events-result > .platform-card { margin: 0 .65rem .65rem; }
+.event-calendar-list .platform-card > p:empty:not([role]) { display: none; }
+.event-calendar-list .platform-card > .kicker { margin-block-start: 0; }
+.event-calendar-list time { font-variant-numeric: tabular-nums; }
+.calendar-status {
+  color: #f6ccd0;
+  font: 700 .85rem/1.5 var(--sans);
+  margin-block: 0 .4rem;
+}
+.calendar-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .65rem 1.25rem;
+  margin-block: .9rem;
+}
+.calendar-details > div { padding-block-start: .5rem; border-top: 1px solid var(--platform-border); }
+.calendar-details dt { font-weight: 800; }
+.calendar-details dd { margin: .25rem 0 0; color: var(--platform-copy); }
+@media (max-width: 480px) {
+  .event-calendar-list .events-result > .platform-card { padding: .8rem; }
+  .events-nav { column-gap: .85rem; }
+}
 .event-calendar-list:not(:empty) { display: grid; gap: .5rem; margin-block-start: .5rem; }
 .event-calendar-list .platform-card { margin-block-start: .5rem; }
