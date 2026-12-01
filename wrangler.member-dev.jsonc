@@ -4,6 +4,11 @@
   "compatibility_date": "2026-11-04",
   "workers_dev": false,
   "preview_urls": false,
+  "vars": {
+    "EXM_OAUTH_DEV_ORIGIN": "http://localhost:8788",
+    "EXM_GOOGLE_OAUTH_CLIENT_ID": "279491456658-3oe0ohl932hehsbnldtfa6lla4n2objp.apps.googleusercontent.com",
+    "EXM_DISCORD_OAUTH_CLIENT_ID": "1577081063472238663"
+  },
   "assets": {
     "directory": "./dist-preview",
     "binding": "ASSETS",

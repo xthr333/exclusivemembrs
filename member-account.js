@@ -1,3 +1,5 @@
+import { normalizeProfileLink, profileLinkError } from './profile-links.js';
+
 (() => {
   const byId = id => document.getElementById(id);
   const status = byId('account-status');
@@ -8,6 +10,15 @@
   const accountOptions = access.querySelectorAll('.account-entry-nav a');
   const dashboard = byId('member-dashboard');
   const profile = byId('member-profile');
+  const profileLinkInputs = [...profile.querySelectorAll('[name="links"]')];
+  function validateProfileLink(input) {
+    const valid = !input.value.trim() || normalizeProfileLink(input.value) !== null;
+    input.setCustomValidity(valid ? '' : profileLinkError);
+    return valid;
+  }
+  for (const input of profileLinkInputs) {
+    input.addEventListener('input', () => validateProfileLink(input));
+  }
   const codes = byId('member-codes');
   const codesList = byId('member-codes-list');
   const recoveryReference = byId('member-recovery-reference');
@@ -185,6 +196,9 @@
     showAccountEntry();
     dashboard.hidden = true;
     codesList.replaceChildren();
+    /* exm:fixture */
+    byId('oauth-link-form')?.reset();
+    /* /exm:fixture */
     codes.hidden = true;
     continueToMemberHub.hidden = true;
     accountTitle.textContent = 'My Account';
@@ -246,8 +260,9 @@
     if (!pendingPhoto) {
       restoreAvatarPreview();
     }
-    profile.querySelectorAll('[name="links"]').forEach((input, position) => {
+    profileLinkInputs.forEach((input, position) => {
       input.value = account.links[position] || '';
+      input.setCustomValidity('');
     });
     profile.elements.discoverable.checked = account.discoverable;
     for (const input of profile.querySelectorAll('[name="creativeRoles"]')) {
@@ -437,6 +452,11 @@
   });
 
   onSubmit(profile, async formData => {
+    const invalidLink = profileLinkInputs.find(input => !validateProfileLink(input));
+    if (invalidLink) {
+      invalidLink.reportValidity();
+      return;
+    }
     const progress = byId('profile-save-progress');
     progress.textContent = '';
     const { code, data } = await request('profile', {
@@ -478,6 +498,103 @@
   });
 
   /* exm:fixture */
+  async function showOAuthOptions() {
+    const signInOptions = byId('oauth-sign-in');
+    const linkOptions = byId('oauth-link-account');
+    if (!signInOptions || !linkOptions) return;
+    const { code, data } = await request('oauth-options');
+    if (code !== 200 || !Array.isArray(data.providers)) return;
+    const linkForm = byId('oauth-link-form');
+    const password = byId('oauth-link-password');
+    const messages = {
+      unlinked: 'Sign in with your EXM password first, then connect this provider in Edit profile.',
+      failed: 'Provider sign-in could not be completed. Try again.',
+      cancelled: 'Provider sign-in was cancelled.',
+      disconnected: 'Provider disconnected. All EXM sessions for this account were signed out.',
+      linked: 'Provider connected. You can use it the next time you sign in.',
+      'link-unavailable': 'This provider could not be connected. Contact EXM support if you need help.',
+      'link-failed': 'Provider connection could not be completed. Try again.',
+      'link-cancelled': 'Provider connection was cancelled.',
+    };
+    const result = accountParams.get('oauth');
+    for (const [action, section] of [['login', signInOptions], ['link', linkOptions]]) {
+      const list = section.querySelector('[data-oauth-buttons]');
+      const feedback = section.querySelector('[role="status"]');
+      async function start(event) {
+        event.preventDefault();
+        const button = action === 'link' ? event.submitter : event.currentTarget;
+        if (!button || list.querySelector(':disabled')) return;
+        for (const control of list.children) control.disabled = true;
+        feedback.textContent = '';
+        const body = { action, provider: button.value };
+        if (action === 'link') body.password = password.value;
+        try {
+          if (button.dataset.operation === 'disconnect') {
+            const disconnected = await request('oauth-disconnect', { provider: button.value, password: password.value });
+            if (disconnected.code === 200 && disconnected.data.signedOut === true) {
+              location.replace('account.html?oauth=disconnected');
+            } else {
+              feedback.textContent = disconnected.data.error || 'Could not disconnect the provider.';
+            }
+            return;
+          }
+          const start = await request('oauth-start', body);
+          if (start.code !== 200) {
+            feedback.textContent = start.data.error || 'This sign-in provider is unavailable.';
+            return;
+          }
+          const target = new URL(start.data.url);
+          const allowed = button.value === 'google'
+            ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://discord.com/oauth2/authorize';
+          if (target.origin + target.pathname !== allowed || target.username || target.password) throw new Error();
+          location.assign(target.href);
+        } catch {
+          feedback.textContent = 'This sign-in provider is unavailable. Try again.';
+        } finally {
+          if (action === 'link') password.value = '';
+          for (const control of list.children) control.disabled = false;
+        }
+      }
+      function addProviderButton(name, disconnect = false) {
+        const button = document.createElement('button');
+        button.type = action === 'link' ? 'submit' : 'button';
+        button.className = 'btn btn-dark';
+        button.value = name;
+        if (disconnect) button.dataset.operation = 'disconnect';
+        const verb = disconnect ? 'Disconnect ' : action === 'link' ? 'Connect ' : 'Sign in with ';
+        button.textContent = verb + (name === 'google' ? 'Google' : 'Discord');
+        if (action === 'login') button.addEventListener('click', start);
+        list.append(button);
+      }
+      const shown = ['google', 'discord'].filter(name => data.providers.includes(name));
+      if (action === 'link') {
+        // Connections remain manageable even while a provider is disabled.
+        section.hidden = false;
+        async function loadConnections() {
+          if (!linkOptions.open) return;
+          const connections = await request('oauth-connections');
+          if (connections.code !== 200 || !Array.isArray(connections.data.connected)) {
+            throw new Error('Could not load provider connections.');
+          }
+          const connected = ['google', 'discord'].filter(name => connections.data.connected.includes(name));
+          list.replaceChildren();
+          for (const name of shown) if (!connected.includes(name)) addProviderButton(name);
+          for (const name of connected) addProviderButton(name, true);
+        }
+        linkOptions.addEventListener('toggle', () => loadConnections().catch(error => { feedback.textContent = error.message; }));
+        linkForm.addEventListener('submit', start);
+      } else {
+        for (const name of shown) addProviderButton(name);
+        section.hidden = !shown.length && result !== 'disconnected';
+      }
+      if (Object.hasOwn(messages, result) && (action === 'link') === result.startsWith('link')) {
+        feedback.textContent = messages[result];
+        if (action === 'link') linkOptions.open = true;
+      }
+    }
+  }
+  showOAuthOptions().catch(() => {});
+
   fetch('/api/preview/login').then(async response => {
     if (!response.ok) return;
     const { profiles } = await response.json();

@@ -54,6 +54,12 @@
             <button class="btn" type="submit">Sign in</button>
           </form>
           <p class="account-feedback" role="status"></p>
+          <!-- exm:fixture -->
+          <section id="oauth-sign-in" hidden aria-label="Provider sign-in">
+            <div class="buttons" data-oauth-buttons></div>
+            <p class="platform-status" role="status"></p>
+          </section>
+          <!-- /exm:fixture -->
           <p>Don’t have an account? <a href="#create-account">Sign up</a>.</p>
           <details class="account-recovery" id="account-recovery" data-account-entry>
             <summary>Need help signing in?</summary>
@@ -148,10 +154,10 @@
             <p id="profile-save-progress" role="status"></p>
             <fieldset class="role-picker">
               <legend>Social and portfolio links</legend>
-              <p>Use HTTPS links from supported social, music, or portfolio platforms.</p>
-              <div class="field"><label for="profile-link-one">Link one</label><input id="profile-link-one" name="links" type="url" maxlength="400"></div>
-              <div class="field"><label for="profile-link-two">Link two</label><input id="profile-link-two" name="links" type="url" maxlength="400"></div>
-              <div class="field"><label for="profile-link-three">Link three</label><input id="profile-link-three" name="links" type="url" maxlength="400"></div>
+              <p id="profile-link-help">Add up to three public HTTPS links, including your own website or portfolio.</p>
+              <div class="field"><label for="profile-link-one">Link one</label><input id="profile-link-one" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
+              <div class="field"><label for="profile-link-two">Link two</label><input id="profile-link-two" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
+              <div class="field"><label for="profile-link-three">Link three</label><input id="profile-link-three" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
             </fieldset>
             <fieldset class="role-picker">
               <legend>Creative roles</legend>
@@ -178,6 +184,17 @@
             <button class="btn" type="submit">Save profile</button>
             <p id="profile-save-status" role="status"></p>
           </form>
+          <!-- exm:fixture -->
+          <details class="account-recovery" id="oauth-link-account" hidden>
+            <summary>Manage sign-in providers</summary>
+            <p>Confirm your EXM password to connect or disconnect a provider. Disconnecting signs this account out everywhere.</p>
+            <form class="form-shell" method="post" id="oauth-link-form">
+              <div class="field"><label for="oauth-link-password">Current EXM password</label><input id="oauth-link-password" type="password" autocomplete="current-password" maxlength="72" required></div>
+              <div class="buttons" data-oauth-buttons></div>
+            </form>
+            <p class="platform-status" role="status"></p>
+          </details>
+          <!-- /exm:fixture -->
           <button class="btn btn-dark" id="member-logout" type="button">Sign out</button>
         </section>
       </div>
@@ -217,6 +234,6 @@
 </footer>
 <!-- /exm:footer -->
   <script src="script.js?v=exm2"></script>
-  <script src="member-account.js"></script>
+  <script type="module" src="member-account.js"></script>
 </body>
 </html>

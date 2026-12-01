@@ -215,8 +215,16 @@ assert.ok(standings.every(row => Array.isArray(row.titles) && typeof row.champio
 assert.equal((await members('signup', { mode, data: {} })).status, 403);
 const beforeMilestones = (await (await platform('dashboard', { mode, cookie: ordinary })).json()).points;
 const photo = 'UklGRi4AAABXRUJQVlA4ICIAAABQAQCdASoQABAAAUAmJQBOgCgAAP74I2+pW/XRVki3AAAA';
+const links = ['https://portfolio.example.com/work', 'https://music.example.org/releases', 'https://instagram.com/exm'];
 const profileEdit = { displayName:'Rehearsal artist', bio:'Profile save fixture.', creativeRoles:['artist'],
-  discoverable:false, avatar:'custom' };
+  discoverable:false, avatar:'custom', links };
+for (const unsafe of ['http://portfolio.example.com', 'https://user@portfolio.example.com',
+  'https://portfolio.example.com:8443', 'https://recording.local', 'https://127.0.0.1', 'javascript:alert(1)']) {
+  assert.equal((await members('profile', { mode, cookie:ordinary,
+    data:{ ...profileEdit, avatarData:photo, links:[unsafe] } })).status, 400);
+}
+assert.equal((await members('profile', { mode, cookie:ordinary,
+  data:{ ...profileEdit, avatarData:photo, links:[...links, 'https://example.net'] } })).status, 400);
 assert.equal((await members('profile', { mode, cookie:ordinary, data:{ ...profileEdit, avatarData:'aW52YWxpZA==' } })).status, 400);
 assert.equal((await members('profile', { mode, cookie:ordinary, data:profileEdit })).status, 400);
 const savedPhotos = await Promise.all([1,2].map(() =>
@@ -250,6 +258,7 @@ for (const path of [selfPath, profilePath]) {
   assert.equal(profile.publiclyVisible, false);
   assert.equal(profile.username, handles[1]);
   assert.equal(profile.bio, profileEdit.bio);
+  assert.deepEqual(profile.links, links);
   assert.equal(profile.rosterHandle, legacyHandle);
   assert.equal(profile.founder, false);
   assert.ok(!Object.hasOwn(profile, 'email'));

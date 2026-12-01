@@ -1,4 +1,6 @@
 import { parseAvatar } from './avatar.mjs';
+import { isOAuthProvider, oauthAuthorize, oauthDevelopmentEnabled, oauthProviders, oauthSubject } from './member-oauth.mjs';
+import { normalizeProfileLink, profileLinkError } from '../profile-links.js';
 
 const cookieName = '__Host-exm_session';
 const signupCookie = '__Host-exm_signup';
@@ -113,23 +115,15 @@ function accountCredentials(body, signup) {
   return { password, username };
 }
 
-// Profiles link out to approved platforms. No remote image or media loads on view.
-const socialRoots = ['instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'twitch.tv',
-  'soundcloud.com', 'spotify.com', 'bandcamp.com', 'vimeo.com', 'github.com', 'behance.net'];
 function profileLinks(values) {
   if (values == null) return null;
   if (!Array.isArray(values) || values.length > 3) {
-    throw new RequestError(400, 'Use up to three public social or portfolio links.');
+    throw new RequestError(400, 'Use up to three public HTTPS links.');
   }
   return [...new Set(values.map(value => {
-    let url;
-    try { if (typeof value === 'string' && value.length <= 400) url = new URL(value); }
-    catch {}
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
-        !socialRoots.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))) {
-      throw new RequestError(400, 'Use HTTPS links from approved social and portfolio sites.');
-    }
-    return url.href;
+    const url = normalizeProfileLink(value);
+    if (!url) throw new RequestError(400, profileLinkError);
+    return url;
   }))];
 }
 
@@ -345,6 +339,122 @@ async function login(db, request, body, hosted, backupCodes) {
   });
 }
 
+const oauthCookie = '__Host-exm_oauth';
+const oauthSeconds = 600;
+const oauthPaths = new Set(['/api/members/oauth-options', '/api/members/oauth-start', '/api/members/oauth-callback',
+  '/api/members/oauth-connections', '/api/members/oauth-disconnect']);
+const hexToken = /^[a-f0-9]{64}$/;
+const clearOAuthCookie = oauthCookie + '=; ' + cookieAttributes + '; Max-Age=0';
+
+function oauthRedirect(result, cookies = []) {
+  const headers = new Headers({
+    Location: '/account.html?oauth=' + result + (result.startsWith('link') ? '#edit-profile' : ''),
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+  });
+  headers.append('Set-Cookie', clearOAuthCookie);
+  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  return new Response(null, { status: 303, headers });
+}
+
+async function oauthStart(db, request, providers, pToken) {
+  const body = await readBody(request);
+  const name = typeof body.provider === 'string' ? body.provider : '';
+  const action = body.action;
+  if (!Object.hasOwn(providers, name) || !['login', 'link'].includes(action)) {
+    throw new RequestError(400, 'Choose an available sign-in provider.');
+  }
+  const account = pToken ? await db.rpc('session', { p_token: pToken }) : null;
+  if (action === 'link') {
+    await confirmOAuthPassword(db, request, body, account, 'oauth-link');
+  } else {
+    if (account) throw new RequestError(409, 'Sign out before using a different sign-in method.');
+    await throttle(db, request, 'oauth-login', name, [24, 1200]);
+  }
+
+  const state = randomHex(32);
+  const verifier = randomHex(32);
+  const until = Date.now() + oauthSeconds * 1000;
+  const flow = [name, action, until, state, verifier].join('.');
+  const signature = await db.digest('oauth-flow', flow + ':' + (pToken || ''));
+  return respond({ url: await oauthAuthorize(providers[name], state, verifier) }, 200, {
+    'Set-Cookie': oauthCookie + '=' + flow + '.' + signature + '; ' + cookieAttributes + '; Max-Age=' + oauthSeconds,
+  });
+}
+
+async function confirmOAuthPassword(db, request, body, account, action) {
+  if (!account) throw new RequestError(401, 'Sign in to manage provider connections.');
+  await throttle(db, request, action, account.id);
+  const { password } = accountCredentials(body, false);
+  let current;
+  try {
+    const auth = await db.readSignupAccount(account.id);
+    if (auth?.id !== account.id || !auth.email) throw new Error('Auth account unavailable');
+    current = await db.signIn({ email: auth.email, password });
+  } catch {
+    throw new RequestError(401, 'Could not confirm your EXM password.');
+  }
+  if (current?.user?.id !== account.id || current.user.factors?.some(factor => factor.status === 'verified')) {
+    throw new RequestError(403, 'This account cannot manage providers with password verification.');
+  }
+}
+
+async function oauthDisconnect(db, request, pToken) {
+  const body = await readBody(request);
+  if (!isOAuthProvider(body.provider)) throw new RequestError(400, 'Choose a supported sign-in provider.');
+  const account = pToken ? await db.rpc('session', { p_token: pToken }) : null;
+  await confirmOAuthPassword(db, request, body, account, 'oauth-disconnect');
+  const result = await db.rpc('oauth_disconnect', { p_token: pToken, p_provider: body.provider });
+  if (result === null) throw new RequestError(401, 'Sign in again to manage provider connections.');
+  if (result !== true) throw new RequestError(409, 'That provider is already disconnected.');
+  const response = respond({ signedOut: true }, 200, {
+    'Set-Cookie': cookieName + '=; ' + cookieAttributes + '; Max-Age=0',
+  });
+  response.headers.append('Set-Cookie', clearOAuthCookie);
+  return response;
+}
+
+async function oauthCallback(db, request, providers, pToken) {
+  const params = new URL(request.url).searchParams;
+  const [name, action, until, state, verifier, signature, extra] = readCookie(request, oauthCookie).split('.');
+  const code = params.get('code');
+  if (extra !== undefined || !Object.hasOwn(providers, name) || !['login', 'link'].includes(action) ||
+      !/^\d{13}$/.test(until) || Number(until) <= Date.now() ||
+      !hexToken.test(state) || !hexToken.test(verifier) || !hexToken.test(signature) ||
+      params.getAll('state').length !== 1 || params.get('state') !== state) return oauthRedirect('failed');
+
+  const flow = [name, action, until, state, verifier].join('.');
+  if (signature !== await db.digest('oauth-flow', flow + ':' + (pToken || ''))) return oauthRedirect('failed');
+  const failure = action === 'link' ? 'link-failed' : 'failed';
+  if (params.has('error')) {
+    if (params.get('error') === 'access_denied') return oauthRedirect(action === 'link' ? 'link-cancelled' : 'cancelled');
+    return oauthRedirect(failure);
+  }
+  if (params.getAll('code').length !== 1 || !code || code.length > 2048) return oauthRedirect(failure);
+  try {
+    await throttle(db, request, 'oauth-callback', state, [36, 4]);
+    if (action === 'link' && (!pToken || !await db.rpc('session', { p_token: pToken }))) return oauthRedirect('link-failed');
+    const subject = await oauthSubject(providers[name], code, verifier);
+    const p_subject = await db.digest('oauth-identity:' + name, subject);
+    if (action === 'link') {
+      const linked = await db.rpc('oauth_link', { p_token: pToken, p_provider: name, p_subject });
+      return oauthRedirect(linked === true ? 'linked' : 'link-unavailable');
+    }
+    const id = await db.rpc('oauth_lookup', { p_provider: name, p_subject });
+    if (!id) return oauthRedirect('unlinked');
+    const account = await db.readSignupAccount(id);
+    if (account?.id !== id || !account.email_confirmed_at ||
+        (account.banned_until && Date.parse(account.banned_until) > Date.now())) return oauthRedirect('failed');
+    const token = randomHex(32);
+    const created = await db.rpc('oauth_open_session', { p_id: id, p_provider: name, p_subject,
+      p_started_ms: Number(until) - oauthSeconds * 1000, p_token: await sha256(token) });
+    if (created !== false) return oauthRedirect('failed');
+    return oauthRedirect('signed-in', [cookieName + '=' + token + '; ' + cookieAttributes + '; Max-Age=86400']);
+  } catch {
+    return oauthRedirect(failure);
+  }
+}
+
 async function recover(db, request, body) {
   const username = normalizeUsername(body.username);
   const code = typeof body.code === 'string' ? body.code.toLowerCase().trim() : '';
@@ -369,12 +479,21 @@ export async function handleMemberRequest(request, env) {
     '/api/members/directory': 'GET', '/api/members/public-profile': 'GET', '/api/members/follow': 'POST',
     '/api/members/roster-credits': 'GET',
     '/api/members/avatar': 'GET',
+    '/api/members/oauth-options': 'GET', '/api/members/oauth-start': 'POST', '/api/members/oauth-callback': 'GET',
+    '/api/members/oauth-connections': 'GET', '/api/members/oauth-disconnect': 'POST',
   };
   const method = available[url.pathname];
   if (!method) return respond({ error: 'Page not found.' }, 404);
   if (request.method !== method) return respond({ error: 'Method not allowed.' }, 405, { Allow: method });
   if (method === 'POST' && request.headers.get('Origin') !== url.origin) {
     return respond({ error: 'Request origin was not accepted.' }, 403);
+  }
+  const path = url.pathname;
+  let providers;
+  if (oauthPaths.has(path)) {
+    if (!oauthDevelopmentEnabled(request, env)) return respond({ error: 'Page not found.' }, 404);
+    providers = oauthProviders(request, env);
+    if (path === '/api/members/oauth-options') return respond({ providers: Object.keys(providers) });
   }
   const hosted = env.EXM_HOSTED === true;
   const backupCodes = !hosted || env.EXM_MEMBER_MODE === 'members';
@@ -393,7 +512,6 @@ export async function handleMemberRequest(request, env) {
 
   try {
     const db = provider(env);
-    const path = url.pathname;
     if (path === '/api/members/roster-credits') {
       if (env.EXM_HOSTED !== true) return respond({ error: 'Page not found.' }, 404);
       return respond({ entries: await db.rpc('roster_credits') });
@@ -408,7 +526,15 @@ export async function handleMemberRequest(request, env) {
     if (path === '/api/members/recover') return await recover(db, request, await readBody(request));
 
     const token = readCookie(request);
-    const p_token = /^[a-f0-9]{64}$/.test(token) ? await sha256(token) : null;
+    const p_token = hexToken.test(token) ? await sha256(token) : null;
+    if (path === '/api/members/oauth-start') return await oauthStart(db, request, providers, p_token);
+    if (path === '/api/members/oauth-callback') return await oauthCallback(db, request, providers, p_token);
+    if (path === '/api/members/oauth-disconnect') return await oauthDisconnect(db, request, p_token);
+    if (path === '/api/members/oauth-connections') {
+      const connected = p_token ? await db.rpc('oauth_connections', { p_token }) : null;
+      if (!Array.isArray(connected)) throw new RequestError(401, 'Sign in to manage provider connections.');
+      return respond({ connected });
+    }
     if (path === '/api/members/avatar') {
       const p_username = normalizeUsername(url.searchParams.get('username'));
       if (!usernamePattern.test(p_username)) return respond({ error: 'Avatar unavailable.' }, 404);
@@ -448,9 +574,11 @@ export async function handleMemberRequest(request, env) {
     if (!p_token) throw new RequestError(401, 'Sign in to continue.');
     if (path === '/api/members/logout') {
       await db.rpc('close_session', { p_token });
-      return respond({ signedOut: true }, 200, {
+      const response = respond({ signedOut: true }, 200, {
         'Set-Cookie': cookieName + '=; ' + cookieAttributes + '; Max-Age=0',
       });
+      if (oauthDevelopmentEnabled(request, env)) response.headers.append('Set-Cookie', clearOAuthCookie);
+      return response;
     }
     if (path === '/api/members/session') {
       const profile = await db.rpc('session', { p_token });

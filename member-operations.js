@@ -136,7 +136,6 @@
       if (!items.length) return;
       section.querySelector('.platform-grid').append(...items.map(render));
       section.hidden = false;
-      if (id === 'event-board') openLinkedEvent();
     } catch {
       // The public archive and existing update feed do not depend on member APIs.
     }
@@ -495,18 +494,45 @@
     const event = byId(hash);
     if (event instanceof HTMLDetailsElement) {
       event.open = true;
-      if (!byId('results').hidden) event.scrollIntoView();
+      if (!byId('calendar').hidden) event.scrollIntoView();
     }
   }
 
   window.EXMMemberOperations = { access, studio };
   window.addEventListener('hashchange', openLinkedEvent);
-  showPublicBoard('event-board', 'events', item => {
-    const entry = el('details', null, 'events-result');
-    entry.id = 'event-' + item.id;
-    entry.append(el('summary', item.name + ' · ' + pretty(item.status)), eventCard(item));
-    return entry;
-  });
+  async function showEventCalendar() {
+    const calendar = byId('calendar');
+    if (!calendar) return;
+    const status = byId('event-calendar-status');
+    const sections = {
+      upcoming: ['scheduled', 'registration_open'],
+      live: ['live'],
+      past: ['completed', 'canceled'],
+    };
+    status.textContent = 'Loading published events…';
+    try {
+      const { items } = await api('events');
+      for (const [group, statuses] of Object.entries(sections)) {
+        const section = calendar.querySelector('[data-calendar-group="' + group + '"]');
+        const entries = items.filter(item => statuses.includes(item.status));
+        if (!entries.length) continue;
+        const list = section.querySelector('.event-calendar-list');
+        const empty = section.querySelector('[data-calendar-empty]');
+        if (empty) empty.hidden = true;
+        for (const item of entries) {
+          const entry = el('details', null, 'events-result');
+          entry.id = 'event-' + item.id;
+          entry.append(el('summary', item.name + ' · ' + pretty(item.status)), eventCard(item));
+          list.append(entry);
+        }
+      }
+      status.textContent = '';
+      openLinkedEvent();
+    } catch {
+      status.textContent = 'Showing saved events. Live listings are temporarily unavailable.';
+    }
+  }
+  showEventCalendar();
   showPublicBoard('notice-board', 'notices', noticeCard);
   showPublicBoard('preview-champions', 'preview_champions', resultCard);
 })();

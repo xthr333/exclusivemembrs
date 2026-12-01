@@ -556,7 +556,9 @@
     signInLink.href = view === 'rewards' ? 'account.html?next=' + (inventory ? 'inventory' : 'rewards') : 'account.html';
     signInLink.textContent = view === 'rewards' ? 'Sign in to Rewards Shop' : 'Sign in';
     signedOut.hidden = true;
-    panels.forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
+    panels.forEach(panel => { panel.hidden = true; });
+    byId('hub-my-profile').hidden = true;
+    document.querySelector('[data-view="staff"]').hidden = true;
     viewLinks.forEach(link => {
       if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -594,6 +596,7 @@
         showBlocks(data);
       } else if (view === 'staff') {
         const data = await api('dashboard');
+        if (request !== requestNumber) return;
         roles = data.roles;
         const canModerate = !eventsOnly && (roles.includes('owner') || roles.includes('moderator'));
         const isOwner = roles.includes('owner');
@@ -610,8 +613,10 @@
           isOwner || (!window.EXMHostedMode && roles.includes('event_staff')), isOwner || roles.includes('judge'));
       }
       if (request === requestNumber) {
+        panels.forEach(panel => { panel.hidden = panel.dataset.panel !== view; });
         status.textContent = message;
         byId('hub-my-profile').hidden = false;
+        document.querySelector('[data-view="staff"]').hidden = !roles.some(role => ['owner', 'moderator', 'event_staff', 'judge'].includes(role));
       }
     } catch (error) {
       if (request !== requestNumber) return;
@@ -619,11 +624,7 @@
       status.textContent = error.status === 401 ? '' : error.message;
       retry.hidden = error.status === 401;
       signedOut.hidden = error.status !== 401;
-      if (error.status === 401) byId('hub-my-profile').hidden = true;
-    } finally {
-      if (request === requestNumber) {
-        document.querySelector('[data-view="staff"]').hidden = !roles.some(role => ['owner', 'moderator', 'event_staff', 'judge'].includes(role));
-      }
+      if (error.status === 401) roles = [];
     }
   }
 
