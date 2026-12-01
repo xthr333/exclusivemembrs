@@ -55,3 +55,25 @@ These flags suppress console request logs and discard Wrangler’s debug log dur
 Disconnect removes the selected EXM link and revokes all EXM sessions for that profile in one transaction. An earlier OAuth flow cannot create a session after disconnection, including after a relink. EXM discards provider tokens after reading the stable provider ID. Disconnect has no effect on the provider's own sessions or granted consent. Accounts that require MFA stay blocked on these password-only flows.
 
 Automated verification uses `node tools/test-member-oauth.mjs` and `tools/test-member-oauth.sql` with both migrations on an isolated database. These cover mocked provider responses and real PostgreSQL constraints, including disconnect, session revocation, and stale callbacks. The live provider consent checklist remains separate.
+
+## Controlled production test
+
+Keep this test off until the owner approves the deployment and confirms the secure settings. The only production callback for either provider is `https://exclusivemembrs.com/api/members/oauth-callback`. Register that exact URL in both provider apps. Keep Google in Testing with only the approved test user and keep Discord Public Client off. The Worker uses Google `openid` and Discord `identify`. Leave native Supabase OAuth and manual linking disabled.
+
+On the existing Cloudflare Worker `exm`, set the client IDs as private Worker configuration and enter both client secrets as encrypted Worker secrets. Use `EXM_GOOGLE_OAUTH_CLIENT_ID`, `EXM_GOOGLE_OAUTH_CLIENT_SECRET`, `EXM_DISCORD_OAUTH_CLIENT_ID` and `EXM_DISCORD_OAUTH_CLIENT_SECRET`. Cloud development secrets are separate from these bindings.
+
+Set `EXM_OAUTH_TEST_PROFILE_ID` to the verified founder profile ID from the existing production project. Run this read-only query privately in Supabase and put the single result directly in the Worker setting.
+
+```sql
+select f.profile_id
+from exm_member.founder_authority f
+join exm_member.profiles p on p.id = f.profile_id
+join auth.users a on a.id = p.id
+where p.username = 'ybdd' and a.email_confirmed_at is not null;
+```
+
+Before enabling the test, verify the target project, backup and migration history. Apply `20261130211103_exm_explicit_oauth_links.sql` then `20261130220145_exm_oauth_disconnect.sql` if absent. These additive migrations create the registry and service-only functions without enrolling or changing existing profiles. Check that the new registry is empty, RLS is enabled, and only the service role can access the registry and OAuth functions. Deploy the tested commit through the existing GitHub-to-Cloudflare pipeline with the test off first. The approved test uses `EXM_OAUTH_OWNER_TEST=1` and the individual `EXM_GOOGLE_OAUTH_OWNER_TEST=1` or `EXM_DISCORD_OAUTH_OWNER_TEST=1` switches. Each provider requires its own switch, ID and secret.
+
+Open `https://exclusivemembrs.com/account?oauth-test=1#edit-profile` in Chrome, sign in with the founder's EXM password, and expand **Manage sign-in providers**. Confirm the EXM password and connect Google first. Sign out and use Google to sign back into the same account. Repeat for Discord. The browser pass lasts 30 minutes after the signed-in tester opens the test page. Signed-out browsers without that pass and signed-in accounts other than the designated tester cannot use the APIs. Verify both signed-out and ordinary-account denials, public signup, and normal email/password sign-in during the release.
+
+For quick rollback, unset `EXM_OAUTH_OWNER_TEST` on the existing Worker and check that the production OAuth routes return 404 again. This pauses new OAuth flows and leaves password authentication available. For an orderly test closeout, disconnect both providers from the founder account before disabling the switch. Each disconnect revokes that account's EXM sessions, so sign back in by password between disconnects. During an emergency shutdown, existing EXM sessions may remain until revoked or expired. Keep the additive schema and audit history in place. If necessary, roll the Worker back to `6c4eb6a` through the established Cloudflare rollback process.

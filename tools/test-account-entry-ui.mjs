@@ -7,16 +7,18 @@ const origin = 'https://account.exm.test';
 const dist = resolve(import.meta.dirname, '../dist');
 const inbox = 'rehearsal@example.test';
 
-async function openAccount({ query = '', rehearsal = false, mode = 'members', oauth = false } = {}) {
+async function openAccount({ query = '', rehearsal = false, mode = 'members', oauth = false, ownerTest = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
   const calls = [];
   let signedIn = false;
+  let testerPass = false;
   await page.route('**/*', route => {
     const { origin: requestOrigin, pathname } = new URL(route.request().url());
     if (requestOrigin !== origin) return route.abort();
     if (pathname === '/api/exm-mode.js') {
       return route.fulfill({ contentType: 'application/javascript', body:
-        'window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = false; window.EXMSignupRehearsal = ' + rehearsal + ';',
+        'window.EXMHostedMode = ' + JSON.stringify(mode) + '; window.EXMPublicSignup = false; window.EXMSignupRehearsal = ' + rehearsal +
+        '; window.EXMOAuthOwnerTest = ' + ownerTest + ';',
       });
     }
     if (!pathname.startsWith('/api/')) {
@@ -32,6 +34,15 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
     const json = (status, data) => route.fulfill({ status, json: data });
     if (pathname === '/api/preview/login') return json(404, {});
     if (oauth && action === 'oauth-options') return json(200, { providers: ['google'] });
+    if (ownerTest && action === 'oauth-options') {
+      if (signedIn) testerPass = true;
+      return testerPass ? json(200, { providers: ['google'] }) : json(404, {});
+    }
+    if (ownerTest && action === 'oauth-connections') return json(200, { connected: [] });
+    if (ownerTest && action === 'logout') {
+      signedIn = false;
+      return json(200, { signedOut: true });
+    }
     if (oauth && action === 'oauth-connections') return json(200, { connected: ['discord'] });
     if (oauth && action === 'oauth-disconnect' && signedIn) {
       signedIn = false;
@@ -52,7 +63,7 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
     if (action === 'login' && body.email !== inbox) return json(401, { error: 'Email or password is incorrect.' });
     if (action === 'login') {
       signedIn = true;
-      return json(200, { recoveryCodes: ['local-test-recovery-code'] });
+      return json(200, { recoveryCodes: ownerTest ? [] : ['local-test-recovery-code'] });
     }
     if (action === 'recover') return json(200, { reference: 'local-test-reference' });
     if (action === 'signup') {
@@ -214,7 +225,8 @@ try {
   await privatePage.getByRole('heading', { name: 'Edit profile', exact: true, level: 1 }).waitFor();
   assert.equal(await privatePage.locator('#member-profile [name="discoverable"]').isChecked(), false);
   await privatePage.getByRole('link', { name: 'My Profile', exact: true }).waitFor();
-  assert.equal(await privatePage.locator('#oauth-link-account').count(), 0, 'Hosted build excludes OAuth controls.');
+  assert.equal(await privatePage.locator('#oauth-link-account').isVisible(), false, 'Normal hosted editor hides OAuth controls.');
+  assert.equal(privateSignup.calls.some(call => call.action === 'oauth-options'), false);
   const linkOne = privatePage.getByLabel('Link one', { exact: true });
   const saveProfile = privatePage.locator('#member-profile button[type="submit"]');
   await linkOne.fill('https://127.0.0.1/');
@@ -249,6 +261,17 @@ try {
   assert.deepEqual(oauthPreview.calls.find(call => call.action === 'oauth-disconnect').body,
     { provider: 'discord', password: 'A local test password' });
   await oauthPage.close();
+  const owner = await openAccount({ ownerTest: true, query: '?oauth-test=1#edit-profile' });
+  await owner.page.locator('#member-login').waitFor();
+  assert.equal(await owner.page.getByRole('button', { name: 'Sign in with Google' }).isVisible(), false);
+  await owner.page.locator('#login-email').fill(inbox);
+  await owner.page.locator('#login-password').fill('A local test password');
+  await owner.page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await owner.page.getByText('Manage sign-in providers', { exact: true }).click();
+  await owner.page.getByRole('button', { name: 'Connect Google' }).waitFor();
+  await owner.page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await owner.page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+  await owner.page.close();
   console.log('PASS: Account entry at three widths, closed signup, claim guidance, recovery, rehearsal restoration without resending, verification, inventory handoff, dashboard authorization before rendering, private editor, and dev-only provider visibility and redirect validation.');
 } finally {
   await browser.close();

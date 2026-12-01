@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { handleMemberRequest } from '../server/member-api.mjs';
+import { handleMemberRequest, provider } from '../server/member-api.mjs';
 import devWorker from '../server/member-dev.mjs';
 import productionWorker from '../server/production.mjs';
 
@@ -88,7 +88,7 @@ globalThis.fetch = async (resource, init) => {
   }
   if (['https://oauth2.googleapis.com/token', 'https://discord.com/api/oauth2/token'].includes(url.href)) {
     const args = new URLSearchParams(init.body);
-    assert.equal(args.get('redirect_uri'), origin + '/api/members/oauth-callback');
+    assert.equal(args.get('redirect_uri'), (activeFlow.origin || origin) + '/api/members/oauth-callback');
     assert.equal(hash(args.get('code_verifier')), activeFlow.verifierHash);
     assert.match(args.get('client_secret'), /^fixture-(google|discord)-secret$/);
     const code = args.get('code');
@@ -246,6 +246,67 @@ try {
   assert.equal(logout.headers.getSetCookie().length, 2);
   assert.ok(logout.headers.getSetCookie().every(value => value.endsWith('Max-Age=0')));
   assert.equal(sessions.size, 0);
+
+  const production = 'https://exclusivemembrs.com';
+  const ownerEnv = { ...env, EXM_MEMBER_MODE: 'members', EXM_PUBLIC_SIGNUP: 'verified-email',
+    EXM_OAUTH_OWNER_TEST: '1', EXM_OAUTH_TEST_PROFILE_ID: first,
+    EXM_GOOGLE_OAUTH_OWNER_TEST: '1', EXM_DISCORD_OAUTH_OWNER_TEST: '1' };
+  const ownerRequest = (path, { cookie = '', data, config = ownerEnv, host = production } = {}) =>
+    productionWorker.fetch(new Request(host + '/api/members/' + path, {
+      headers: { Cookie: cookie, Origin: host, 'Content-Type': 'application/json' },
+      ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
+    }), config);
+  sessions.set(hash('1'.repeat(64)), first);
+  sessions.set(hash('2'.repeat(64)), second);
+  const testOptions = 'oauth-options?test=1';
+  assert.equal((await ownerRequest(testOptions)).status, 404);
+  assert.equal((await ownerRequest(testOptions, { cookie: otherCookie })).status, 404);
+  assert.equal((await ownerRequest('oauth-options', { cookie: sessionCookie })).status, 404);
+  assert.equal((await ownerRequest(testOptions, { cookie: sessionCookie, host: 'https://preview.example.com' })).status, 404);
+  assert.equal((await ownerRequest('oauth-start', { cookie: otherCookie, data: link })).status, 404);
+  const ownerOptions = await ownerRequest(testOptions, { cookie: sessionCookie });
+  assert.deepEqual(await ownerOptions.json(), { providers: ['google', 'discord'] });
+  assert.deepEqual(await (await ownerRequest(testOptions, { cookie: sessionCookie, config: {
+    ...ownerEnv, EXM_DISCORD_OAUTH_CLIENT_SECRET: '',
+  } })).json(), { providers: ['google'] });
+  const testerCookie = ownerOptions.headers.get('Set-Cookie');
+  assert.match(testerCookie, /^__Host-exm_oauth_test=\d{13}\.[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=1800$/);
+  const tester = testerCookie.split(';')[0];
+  assert.equal((await ownerRequest(testOptions, { cookie: tester + '; ' + otherCookie })).status, 404);
+  assert.equal((await ownerRequest(testOptions, { cookie: tester.replace(/.$/, tester.endsWith('a') ? 'b' : 'a') })).status, 404);
+  Date.now = () => now() + 1801_000;
+  assert.equal((await ownerRequest(testOptions, { cookie: tester })).status, 404);
+  Date.now = now;
+
+  async function ownerFlow(provider, action, cookie, code) {
+    const initiated = await ownerRequest('oauth-start', { cookie, data: { ...link, provider, action } });
+    assert.equal(initiated.status, 200);
+    const target = new URL((await initiated.json()).url);
+    assert.equal(target.searchParams.get('redirect_uri'), production + '/api/members/oauth-callback');
+    const flow = initiated.headers.get('Set-Cookie').split(';')[0];
+    activeFlow = { origin: production, verifierHash: hash(flow.split('.')[4]) };
+    return ownerRequest('oauth-callback?' + new URLSearchParams({ code, state: target.searchParams.get('state') }),
+      { cookie: flow + '; ' + cookie });
+  }
+  assert.equal((await ownerRequest('oauth-start', { data: { ...link, action: 'login' } })).status, 404);
+  assert.equal((await ownerFlow('google', 'link', sessionCookie, 'hosted-owner-link')).headers.get('Location'),
+    '/account.html?oauth-test=1&oauth=linked#edit-profile');
+  assert.equal((await ownerRequest('logout', { cookie: sessionCookie, data: {} })).status, 200);
+  assert.deepEqual(await (await ownerRequest(testOptions, { cookie: tester })).json(), { providers: ['google', 'discord'] });
+  const signedIn = await ownerFlow('google', 'login', tester, 'hosted-owner-login');
+  assert.equal(signedIn.headers.get('Location'), '/account.html?oauth-test=1&oauth=signed-in');
+  const ownerOAuthCookie = signedIn.headers.getSetCookie().find(value => value.startsWith('__Host-exm_session=')).split(';')[0];
+  assert.equal((await (await ownerRequest('session', { cookie: ownerOAuthCookie })).json()).profile.id, first);
+  mappings.set('discord:' + await provider(ownerEnv).digest('oauth-identity:discord', visibleSubject), second);
+  assert.equal((await ownerFlow('discord', 'login', tester, 'hosted-other-login')).headers.get('Location'),
+    '/account.html?oauth-test=1&oauth=unlinked');
+  assert.equal((await ownerRequest('oauth-start', { cookie: tester, data: { ...link, action: 'login' },
+    config: { ...ownerEnv, EXM_OAUTH_OWNER_TEST: '' } })).status, 404);
+  assert.equal((await ownerRequest(testOptions, { cookie: tester,
+    config: { ...ownerEnv, EXM_OAUTH_TEST_PROFILE_ID: second } })).status, 404);
+  assert.equal((await ownerRequest('logout', { cookie: ownerOAuthCookie, data: {} })).status, 200);
+  assert.equal((await ownerRequest('session', { cookie: ownerOAuthCookie })).status, 401);
+  console.log('PASS: production owner-only access, expired or tampered pass denial, canonical callback, other-account denial, and rollback gating.');
   console.log('PASS: provider gates, S256, invalid/expired state and codes, cancelled and failed authorization, password reauthentication, email-match denial, collision, ban/MFA checks, and password-confirmed disconnect with EXM session revocation.');
 } finally {
   globalThis.fetch = originalFetch;
