@@ -189,7 +189,7 @@ try {
   await page.getByRole('button', { name: 'Checked in today', exact: true }).waitFor();
   const earned = await read('/api/platform/dashboard');
   assert.equal(earned.points - initial.points, 25);
-  await page.getByRole('navigation', { name: 'Member hub' }).getByRole('link', { name: 'Rewards Shop' }).click();
+  await page.getByRole('navigation', { name: 'Member hub' }).getByRole('link', { name: 'Rewards', exact: true }).click();
   const reward = page.locator('#reward-items article').filter({ has: page.getByRole('heading', { name: 'Opening Night', exact: true }) });
   await reward.getByRole('button', { name: 'Redeem for 10 points', exact: true }).click();
   await page.locator('#hub-status').getByText('Reward added to your inventory.', { exact: true }).waitFor();
