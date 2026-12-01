@@ -52,6 +52,8 @@ const errors = {
   self: [403, 'Ask another authorized owner to review awards or roles for your account.'],
   claimed: [409, 'The roster profile or verified account is already linked.'],
   unverified_invite: [409, 'The invitee needs to accept their verified EXM invitation and sign in first.'],
+  no_verified_claim_account: [409, 'No eligible verified EXM account matches this request. Check the contact with the artist.'],
+  invalid_claim_invite: [409, 'This code is unavailable. Check that you signed in with the invited account or contact EXM.'],
   claim_state: [409, 'This request is no longer in the required state. Refresh the claim queue.'],
   claim_pending: [409, 'A claim is already in progress. Check your private receipt or contact EXM.'],
 };
@@ -305,7 +307,7 @@ export async function handlePlatformRequest(request, env) {
   const name = url.pathname.slice('/api/platform/'.length);
   const hosted = env.EXM_HOSTED === true;
   const claimRead = name === 'roster_claim_queue';
-  const claimWrite = ['roster_claim_request', 'roster_claim_status', 'roster_claim_review'].includes(name);
+  const claimWrite = ['roster_claim_request', 'roster_claim_status', 'roster_claim_review', 'roster_claim_accept'].includes(name);
   if ((claimRead || claimWrite) && (!hosted || env.EXM_MEMBER_MODE !== 'members')) {
     return respond({ error: 'Page not found.' }, 404);
   }
@@ -328,9 +330,19 @@ export async function handlePlatformRequest(request, env) {
     if (claimRead || name === 'roster_claim_review') {
       if (!p_token) return domainResponse({ error: 'signin' });
       const body = claimRead ? { action: 'list', id: null } : await readBody(request);
-      if (!claimRead) valid(['approve','reject','link'].includes(body.action) && matches(body.id, uuidPattern));
+      if (!claimRead) valid(['approve','reject','link','issue'].includes(body.action) && matches(body.id, uuidPattern));
       await throttle(db, request, 'roster_claim_review', p_token, [48,24]);
-      return domainResponse(await db.rpc('roster_claim_review', { p_token, p_action: body.action, p_id: body.id }));
+      const code = body.action === 'issue' ? crypto.randomUUID() : null;
+      const p_invite_hash = code ? await db.digest('roster-claim-invite', code) : null;
+      const result = await db.rpc('roster_claim_review', { p_token, p_action: body.action, p_id: body.id, p_invite_hash });
+      return code && !result?.error ? respond({ ...result, code }) : domainResponse(result);
+    }
+    if (name === 'roster_claim_accept') {
+      if (!p_token) return domainResponse({ error: 'signin' });
+      const { code } = await readBody(request);
+      valid(matches(code, uuidPattern), 'Enter the private invitation code from EXM.');
+      await throttle(db, request, name, p_token, [24,8]);
+      return domainResponse(await db.rpc(name, { p_token, p_hash: await db.digest('roster-claim-invite', code.toLowerCase()) }));
     }
     if (name === 'roster_claim_request') {
       const body = await readBody(request);

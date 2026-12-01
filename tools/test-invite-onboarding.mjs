@@ -35,6 +35,33 @@ const platform = (...args) => send('platform', ...args);
 const cookieValue = response => response.headers.get('Set-Cookie').split(';')[0];
 const db = provider(env);
 
+const inviteInbox = process.env.EXM_INVITE_INBOX_URL;
+if (inviteInbox) assert.ok(isLoopback(inviteInbox), 'Use a local SMTP capture inbox.');
+
+async function makeDeliveredInvite(recipient) {
+  const response = await fetch(env.EXM_MEMBER_AUTH_URL + '/invite', {
+    method: 'POST', headers: { apikey: env.EXM_MEMBER_SERVICE_ROLE_KEY,
+      Authorization: 'Bearer ' + env.EXM_MEMBER_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: recipient }),
+  });
+  assert.equal(response.status, 200, 'Isolated Auth must deliver to the capture mailbox.');
+  const list = await fetch(new URL('/api/v1/messages', inviteInbox));
+  assert.ok(list.ok, 'The capture mailbox must list messages.');
+  const { messages } = await list.json();
+  const delivery = messages.find(item => item.To.some(address => address.Address === recipient));
+  assert.ok(delivery, 'The synthetic recipient must receive the invite.');
+  const details = await fetch(new URL('/api/v1/message/' + delivery.ID, inviteInbox));
+  assert.ok(details.ok);
+  const { HTML: html } = await details.json();
+  const link = html.match(/href="(https:\/\/exclusivemembrs\.com\/account[^"]+)"/)?.[1];
+  assert.ok(link, 'Supabase Auth must render the custom EXM template.');
+  const url = new URL(link);
+  assert.equal(url.search, '?invite=1');
+  const token = new URLSearchParams(url.hash.slice(1)).get('invite') || '';
+  assert.ok(/^[a-f0-9]{56,64}$/.test(token), 'Invitation proof belongs in the fragment.');
+  return token;
+}
+
 async function makeInvite(recipient) {
   const response = await fetch(env.EXM_MEMBER_AUTH_URL + '/admin/generate_link', {
     method: 'POST', headers: { apikey: env.EXM_MEMBER_SERVICE_ROLE_KEY,
@@ -67,12 +94,17 @@ const review = (action, id, session) => platform('roster_claim_review', { action
 let ownerId;
 try {
   const owner = await db.createAccount({ email: ownerEmail, password, email_confirm: true });
+  const existing = await db.createAccount({ email: secondEmail, password, email_confirm: true });
   const other = await db.createAccount({ email: otherEmail, password, email_confirm: true });
   ownerId = owner.id;
-  assert.ok([owner.id, other.id].every(id => /^[a-f0-9-]{36}$/.test(id)));
+  assert.ok([owner.id, other.id, existing.id].every(id => /^[a-f0-9-]{36}$/.test(id)));
   sql(`begin;
     insert into exm_member.profiles(id,username,display_name) values
     ('${owner.id}','founder-${suffix}','Fixture founder'), ('${other.id}','other-${suffix}','Fixture member');
+    insert into exm_member.profiles(id,username,display_name,bio,discoverable)
+    values ('${existing.id}','${secondUsername}','Existing artist','Original bio',false);
+    insert into exm_member.ledger(profile_id,event_key,activity,xp,points)
+    values ('${existing.id}','fixture:prior','check_in',5,5);
     insert into exm_member.staff(profile_id,role) values ('${owner.id}','owner');
     insert into exm_member.founder_authority(profile_id) values ('${owner.id}');
     insert into exm_member.reserved_handles(username) values ('${roster}'), ('${secondRoster}');
@@ -86,7 +118,10 @@ try {
   assert.equal(sql(`select concat(relrowsecurity, ':', has_table_privilege('anon',oid,'SELECT'), ':',
     has_table_privilege('authenticated',oid,'SELECT')) from pg_class where oid='exm_member.roster_claim_requests'::regclass;`),
     't:f:f');
-  assert.equal(sql(`select has_function_privilege('authenticated','public.exm_member_roster_claim_review(text,text,uuid)','EXECUTE');`), 'f');
+  assert.equal(sql(`select has_function_privilege('authenticated','public.exm_member_roster_claim_review(text,text,uuid,text)','EXECUTE');`), 'f');
+  for (const role of ['anon','authenticated']) {
+    assert.equal(sql(`select has_function_privilege('${role}','public.exm_member_roster_claim_accept(text,text)','EXECUTE');`), 'f');
+  }
   const receipt = await requestClaim(roster, email);
   const losingReceipt = await requestClaim(roster, otherEmail);
   const secondReceipt = await requestClaim(secondRoster, secondEmail);
@@ -115,7 +150,7 @@ try {
   const expiredToken = await makeInvite(expiredEmail);
   sql(`update auth.users set confirmation_sent_at=now()-interval '7 days' where email='${expiredEmail}';`);
   assert.equal((await member('signup-invite', { ...ageConsent, token: expiredToken })).status, 401);
-  const token = await makeInvite(email);
+  const token = inviteInbox ? await makeDeliveredInvite(email) : await makeInvite(email);
   const invite = { ...ageConsent, token };
   assert.equal((await member('signup-invite', invite, otherSession)).status, 409);
   assert.equal((await member('signup-invite', invite, '', { ...env, EXM_PUBLIC_SIGNUP: '' })).status, 404);
@@ -156,26 +191,57 @@ try {
   await claimStatus(losingReceipt, 'rejected');
   assert.equal((await platform('roster_claim_request', { handle: roster, email: otherEmail, evidence: 'Fixture' })).status, 404);
 
-  const secondToken = await makeInvite(secondEmail);
-  const secondAccept = await member('signup-invite', { ...ageConsent, token: secondToken });
-  assert.equal(secondAccept.status, 200);
-  assert.equal((await member('signup-complete', { ...details, username: secondUsername },
-    cookieValue(secondAccept))).status, 201);
   const secondLogin = await member('login', { email: secondEmail, password });
   assert.equal(secondLogin.status, 200);
+  const existingSession = cookieValue(secondLogin);
+  const acceptCode = (code, session) => platform('roster_claim_accept', { code }, session);
+  assert.equal((await review('issue', second.id, existingSession)).status, 403);
+  assert.equal((await review('link', second.id, founderSession)).status, 409);
+  const issue = async () => {
+    const response = await review('issue', second.id, founderSession);
+    assert.equal(response.status, 200);
+    const { code } = await response.json();
+    assert.equal(typeof code, 'string');
+    return code;
+  };
+  const expiredExisting = await issue();
+  sql(`update exm_member.roster_claim_requests set invitation_expires_at=now()-interval '1 hour' where handle='${secondRoster}' and status='approved';`);
+  assert.equal((await acceptCode(expiredExisting, existingSession)).status, 409);
+  const rotated = await issue();
+  const code = await issue();
+  assert.equal((await acceptCode(rotated, existingSession)).status, 409);
+  assert.equal((await acceptCode(code)).status, 401);
+  assert.equal((await acceptCode(code, otherSession)).status, 409);
+  assert.equal((await review('link', second.id, founderSession)).status, 409);
+  const simultaneous = await Promise.all([acceptCode(code, existingSession), acceptCode(code, existingSession)]);
+  assert.deepEqual(simultaneous.map(result => result.status).sort(), [200, 409]);
+  assert.equal((await review('issue', second.id, founderSession)).status, 409);
+  assert.equal((await review('link', second.id, existingSession)).status, 403);
+  assert.equal(sql(`select count(*) from exm_member.roster_credits where handle='${secondRoster}' and profile_id is null;`), '1');
   assert.equal((await review('link', second.id, founderSession)).status, 200);
+  assert.equal(sql(`select count(*) from exm_member.profiles p join auth.users u on p.id=u.id
+    where u.email='${secondEmail}' and p.id='${existing.id}' and u.invited_at is null;`), '1');
+  assert.equal(sql(`select exm_member.wallet('${existing.id}');`), '5');
+  assert.equal(sql(`select bio from exm_member.profiles where id='${existing.id}';`), 'Original bio');
   await claimStatus(secondReceipt, 'claimed');
-  const producer = (await (await member('public-profile?view=self', undefined, cookieValue(secondLogin))).json()).profile;
+  const producer = (await (await member('public-profile?view=self', undefined, existingSession)).json()).profile;
   assert.equal(producer.rosterHandle, secondRoster);
   assert.equal(producer.champion, false);
   assert.equal(producer.publiclyVisible, false);
+  assert.equal((await member('profile', { displayName: 'Updated existing artist', bio: 'Updated bio',
+    discoverable: false, champion: true, rosterHandle: roster }, existingSession)).status, 200);
+  const editedExisting = (await (await member('public-profile?view=self', undefined, existingSession)).json()).profile;
+  assert.equal(editedExisting.rosterHandle, secondRoster);
+  assert.equal(editedExisting.champion, false);
+  assert.equal(editedExisting.bio, 'Updated bio');
   assert.equal(sql(`select count(distinct profile_id) from exm_member.roster_credits
     where handle in ('${roster}','${secondRoster}');`), '2');
   assert.equal(sql(`select count(*) from exm_member.roster_credits
     where handle='${secondRoster}' and route='/fixture-producer';`), '1');
   assert.equal(sql(`select count(*) from exm_member.profiles p join auth.users u on p.id=u.id where u.email='${email}';`), '1');
   assert.equal(sql(`select count(*) from exm_member.roster_credits where handle='${roster}' and route='/legacy';`), '1');
-  console.log('PASS: two isolated Auth claims, private receipts and queue, Founder-only review, invite expiry and replay, setup and sign-in, immutable history and no duplicate profiles.');
+  if (inviteInbox) console.log('PASS: custom Supabase invitation delivered to isolated SMTP inbox and used for signup.');
+  console.log('PASS: isolated new-account and existing-account claims, private receipts and queue, Founder-only review, invite expiry and replay, setup and sign-in, immutable history and no duplicate profiles.');
 } finally {
   sql(`begin;
     delete from exm_member.roster_claim_requests where handle in ('${roster}','${secondRoster}');

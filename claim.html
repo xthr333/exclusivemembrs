@@ -44,6 +44,14 @@
         <label for="roster-claim-receipt" hidden id="roster-claim-receipt-label">Copy this private reference to check your status</label>
         <input id="roster-claim-receipt" readonly hidden>
       </form>
+      <form id="roster-claim-accept" class="hub-form platform-card" method="post">
+        <h2>Accept an existing-account invitation</h2>
+        <p><a class="text-link" href="https://exclusivemembrs.com/account#sign-in">Sign in to your existing EXM account</a>, then return here and enter the private code from EXM. The founder will finalize your claim.</p>
+        <label for="roster-claim-code">Private invitation code</label>
+        <input id="roster-claim-code" name="code" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="36" required>
+        <button class="btn btn-dark" type="submit">Accept invitation</button>
+        <p id="roster-claim-accept-status" class="platform-status" role="status"></p>
+      </form>
       <form id="roster-claim-check" class="hub-form platform-card" method="post">
         <h2>Check your claim</h2>
         <label for="roster-claim-reference">Private reference</label>

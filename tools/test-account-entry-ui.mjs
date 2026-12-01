@@ -88,7 +88,8 @@ try {
   assert.equal(await options.getByRole('link', { name: 'Sign In', exact: true }).getAttribute('aria-current'), 'true');
   assert.equal(await page.locator('#member-login').isVisible(), true);
   assert.equal(await page.locator('#member-recover').isVisible(), false);
-  assert.equal(await page.getByRole('link', { name: 'DM @exclusivemembrs to request a claim' }).getAttribute('href'),
+  assert.equal(await page.getByRole('link', { name: 'Request a roster claim' }).getAttribute('href'), 'claim.html');
+  assert.equal(await page.getByRole('link', { name: 'DM @exclusivemembrs for help with a claim' }).getAttribute('href'),
     'https://www.instagram.com/exclusivemembrs/');
   await page.getByRole('link', { name: 'Sign up', exact: true }).click();
   await page.getByText('Public registration is coming soon.').waitFor();

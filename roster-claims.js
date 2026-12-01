@@ -105,11 +105,18 @@ if (request) {
     byId('roster-claim-reference').value = data.receipt;
     return false;
   });
+  const accept = byId('roster-claim-accept');
+  const acceptance = byId('roster-claim-accept-status');
+  handleForm(accept, acceptance, async ({ code }) => {
+    await send('accept', { code: code.trim() });
+    accept.reset();
+    acceptance.textContent = 'Invitation accepted. EXM will finalize your claim.';
+  });
   const check = byId('roster-claim-check');
   const feedback = byId('roster-claim-status');
   const messages = {
     pending: 'Pending. EXM is reviewing your request.',
-    approved: 'Approved. Follow the private invitation from EXM when it arrives.',
+    approved: 'Approved. Follow your private invitation from EXM. If you already accepted it, EXM will finalize the claim.',
     rejected: 'Rejected. Contact EXM privately if you need help.',
     claimed: 'Claimed. Sign in to manage your member profile.',
   };

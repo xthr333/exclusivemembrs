@@ -309,7 +309,7 @@ try {
     return route.fulfill({ json: { status: claimState } });
   });
   for (const [state, text] of [
-    ['approved', 'Approved. Follow the private invitation from EXM when it arrives.'],
+    ['approved', 'Approved. Follow your private invitation from EXM. If you already accepted it, EXM will finalize the claim.'],
     ['rejected', 'Rejected. Contact EXM privately if you need help.'],
     ['claimed', 'Claimed. Sign in to manage your member profile.'],
   ]) {
@@ -317,6 +317,14 @@ try {
     await claimPage.getByRole('button', { name: 'Check status' }).click();
     await claimPage.getByRole('status').getByText(text, { exact: true }).waitFor();
   }
+  await claimPage.route('**/api/platform/roster_claim_accept', route => {
+    assert.deepEqual(route.request().postDataJSON(), { code: receipt });
+    return route.fulfill({ json: { status: 'approved' } });
+  });
+  await claimPage.getByLabel('Private invitation code').fill(receipt);
+  await claimPage.getByRole('button', { name: 'Accept invitation' }).click();
+  await claimPage.getByText('Invitation accepted. EXM will finalize your claim.').waitFor();
+  assert.equal(await claimPage.getByLabel('Private invitation code').inputValue(), '');
   await claimPage.close();
 
   if (pages.includes('member.html')) {
