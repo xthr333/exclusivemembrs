@@ -1,5 +1,6 @@
 import { parseAvatar } from './avatar.mjs';
 import { isOAuthProvider, oauthAuthorize, oauthDevelopmentEnabled, oauthProviders, oauthSubject } from './member-oauth.mjs';
+import { normalizeProfileLink, profileLinkError } from '../profile-links.js';
 
 const cookieName = '__Host-exm_session';
 const signupCookie = '__Host-exm_signup';
@@ -114,23 +115,15 @@ function accountCredentials(body, signup) {
   return { password, username };
 }
 
-// Profiles link out to approved platforms. No remote image or media loads on view.
-const socialRoots = ['instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'twitch.tv',
-  'soundcloud.com', 'spotify.com', 'bandcamp.com', 'vimeo.com', 'github.com', 'behance.net'];
 function profileLinks(values) {
   if (values == null) return null;
   if (!Array.isArray(values) || values.length > 3) {
-    throw new RequestError(400, 'Use up to three public social or portfolio links.');
+    throw new RequestError(400, 'Use up to three public HTTPS links.');
   }
   return [...new Set(values.map(value => {
-    let url;
-    try { if (typeof value === 'string' && value.length <= 400) url = new URL(value); }
-    catch {}
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
-        !socialRoots.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))) {
-      throw new RequestError(400, 'Use HTTPS links from approved social and portfolio sites.');
-    }
-    return url.href;
+    const url = normalizeProfileLink(value);
+    if (!url) throw new RequestError(400, profileLinkError);
+    return url;
   }))];
 }
 

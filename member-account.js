@@ -1,3 +1,5 @@
+import { normalizeProfileLink, profileLinkError } from './profile-links.js';
+
 (() => {
   const byId = id => document.getElementById(id);
   const status = byId('account-status');
@@ -8,6 +10,15 @@
   const accountOptions = access.querySelectorAll('.account-entry-nav a');
   const dashboard = byId('member-dashboard');
   const profile = byId('member-profile');
+  const profileLinkInputs = [...profile.querySelectorAll('[name="links"]')];
+  function validateProfileLink(input) {
+    const valid = !input.value.trim() || normalizeProfileLink(input.value) !== null;
+    input.setCustomValidity(valid ? '' : profileLinkError);
+    return valid;
+  }
+  for (const input of profileLinkInputs) {
+    input.addEventListener('input', () => validateProfileLink(input));
+  }
   const codes = byId('member-codes');
   const codesList = byId('member-codes-list');
   const recoveryReference = byId('member-recovery-reference');
@@ -249,8 +260,9 @@
     if (!pendingPhoto) {
       restoreAvatarPreview();
     }
-    profile.querySelectorAll('[name="links"]').forEach((input, position) => {
+    profileLinkInputs.forEach((input, position) => {
       input.value = account.links[position] || '';
+      input.setCustomValidity('');
     });
     profile.elements.discoverable.checked = account.discoverable;
     for (const input of profile.querySelectorAll('[name="creativeRoles"]')) {
@@ -440,6 +452,11 @@
   });
 
   onSubmit(profile, async formData => {
+    const invalidLink = profileLinkInputs.find(input => !validateProfileLink(input));
+    if (invalidLink) {
+      invalidLink.reportValidity();
+      return;
+    }
     const progress = byId('profile-save-progress');
     progress.textContent = '';
     const { code, data } = await request('profile', {

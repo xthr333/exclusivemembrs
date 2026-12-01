@@ -42,6 +42,7 @@ async function openAccount({ query = '', rehearsal = false, mode = 'members', oa
       username: 'rehearsal', displayName: 'Rehearsal Member', bio: '', avatar: 'initials',
       links: [], discoverable: false, creativeRoles: [],
     } }) : json(401, {});
+    if (action === 'profile' && signedIn) return json(200, { awards: [] });
     if (pathname === '/api/platform/dashboard') return json(200, {
       username: 'rehearsal', rank: 'New Member', level: 2, xp: 125, points: 15,
       profileComplete: true, upcoming: [], announcements: [], streak: 1, nextLevelXp: 200,
@@ -214,6 +215,18 @@ try {
   assert.equal(await privatePage.locator('#member-profile [name="discoverable"]').isChecked(), false);
   await privatePage.getByRole('link', { name: 'My Profile', exact: true }).waitFor();
   assert.equal(await privatePage.locator('#oauth-link-account').count(), 0, 'Hosted build excludes OAuth controls.');
+  const linkOne = privatePage.getByLabel('Link one', { exact: true });
+  const saveProfile = privatePage.locator('#member-profile button[type="submit"]');
+  await linkOne.fill('https://127.0.0.1/');
+  assert.match(await linkOne.evaluate(input => input.validationMessage), /public HTTPS/);
+  await saveProfile.click();
+  assert.equal(privateSignup.calls.some(call => call.action === 'profile'), false);
+  await linkOne.fill('https://portfolio.example.org/music');
+  assert.equal(await linkOne.evaluate(input => input.validationMessage), '');
+  await saveProfile.click();
+  await privatePage.getByText('Profile saved.', { exact: true }).waitFor();
+  assert.deepEqual(privateSignup.calls.find(call => call.action === 'profile').body.links,
+    ['https://portfolio.example.org/music']);
   const oauthPreview = await openAccount({ oauth: true, query: '#edit-profile' });
   const oauthPage = oauthPreview.page;
   await oauthPage.getByRole('button', { name: 'Sign in with Google' }).waitFor();

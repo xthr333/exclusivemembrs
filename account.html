@@ -154,10 +154,10 @@
             <p id="profile-save-progress" role="status"></p>
             <fieldset class="role-picker">
               <legend>Social and portfolio links</legend>
-              <p>Use HTTPS links from supported social, music, or portfolio platforms.</p>
-              <div class="field"><label for="profile-link-one">Link one</label><input id="profile-link-one" name="links" type="url" maxlength="400"></div>
-              <div class="field"><label for="profile-link-two">Link two</label><input id="profile-link-two" name="links" type="url" maxlength="400"></div>
-              <div class="field"><label for="profile-link-three">Link three</label><input id="profile-link-three" name="links" type="url" maxlength="400"></div>
+              <p id="profile-link-help">Add up to three public HTTPS links, including your own website or portfolio.</p>
+              <div class="field"><label for="profile-link-one">Link one</label><input id="profile-link-one" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
+              <div class="field"><label for="profile-link-two">Link two</label><input id="profile-link-two" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
+              <div class="field"><label for="profile-link-three">Link three</label><input id="profile-link-three" name="links" type="url" maxlength="400" aria-describedby="profile-link-help"></div>
             </fieldset>
             <fieldset class="role-picker">
               <legend>Creative roles</legend>
@@ -234,6 +234,6 @@
 </footer>
 <!-- /exm:footer -->
   <script src="script.js?v=exm2"></script>
-  <script src="member-account.js"></script>
+  <script type="module" src="member-account.js"></script>
 </body>
 </html>
