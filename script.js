@@ -6,6 +6,7 @@
   const nav = $('.navbar'), toggle = $('.nav-toggle'), links = $('.nav-links');
   const more = $('.platform-more'), moreSummary = more?.querySelector('summary');
   if (nav && toggle && links) {
+    const mobileNav = matchMedia('(max-width: 850px)');
     const closeNav = () => {
       links.classList.remove('open');
       toggle.setAttribute('aria-expanded', 'false');
@@ -22,6 +23,14 @@
     });
     document.addEventListener('click', event => {
       if (!nav.contains(event.target)) closeNav();
+    });
+    nav.addEventListener('focusout', event => {
+      if (event.relatedTarget && !nav.contains(event.relatedTarget)) closeNav();
+    });
+    mobileNav.addEventListener?.('change', event => {
+      const focused = document.activeElement;
+      closeNav();
+      if (event.matches && links.contains(focused)) toggle.focus();
     });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;

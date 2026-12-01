@@ -24,6 +24,8 @@
   justify-content: center;
   margin: 0;
   text-align: center;
+  padding-inline: .35rem;
+  overflow-wrap: anywhere;
 }
 .member-space .member-primary a[aria-current] {
   background: var(--platform-silver);
@@ -106,6 +108,11 @@
   gap: .75rem;
 }
 .member-photo-options input { max-width: 100%; }
+#hub-status:not(:empty), #rewards-balance { margin-block: .75rem; }
+#rewards-balance {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 #profile-photo-preview { object-fit: cover; border-radius: 50%; max-width: 100%; }
 #profile-visibility, #edit-profile { scroll-margin-top: 85px; }
 @media (max-width: 520px) {

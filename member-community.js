@@ -1,3 +1,5 @@
+import { normalizeProfileLink } from './profile-links.js';
+
 (() => {
   const byId = id => document.getElementById(id);
   const rolesText = roles => roles.map(role => role[0].toUpperCase() + role.slice(1)).join(' · ');
@@ -232,25 +234,25 @@
       byId('public-profile-team').textContent = profile.staffRoles.length
         ? 'EXM team · ' + profile.staffRoles.map(role => role.replaceAll('_', ' ')).join(' · ') : '';
       byId('public-champion').hidden = !profile.champion;
-      byId('public-profile-links').replaceChildren(...profile.links.map(value => {
-        const url = new URL(value);
+      byId('public-profile-links').replaceChildren(...profile.links.flatMap(value => {
+        const href = normalizeProfileLink(value);
+        if (!href) return [];
+        const url = new URL(href);
         const item = document.createElement('li');
-        if (url.protocol === 'https:') {
-          const link = document.createElement('a');
-          link.href = url.href;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          const host = url.hostname.replace(/^www\./, '');
-          const platforms = [
-            ['spotify.com', 'Spotify'], ['soundcloud.com', 'SoundCloud'], ['bandcamp.com', 'Bandcamp'],
-            ['youtube.com', 'YouTube'], ['youtu.be', 'YouTube'], ['instagram.com', 'Instagram'],
-            ['tiktok.com', 'TikTok'], ['twitch.tv', 'Twitch'], ['vimeo.com', 'Vimeo'],
-            ['behance.net', 'Behance'], ['github.com', 'GitHub'],
-          ];
-          link.textContent = platforms.find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host;
-          item.append(link);
-        }
-        return item;
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const host = url.hostname.replace(/^www\./, '');
+        const platforms = [
+          ['spotify.com', 'Spotify'], ['soundcloud.com', 'SoundCloud'], ['bandcamp.com', 'Bandcamp'],
+          ['youtube.com', 'YouTube'], ['youtu.be', 'YouTube'], ['instagram.com', 'Instagram'],
+          ['tiktok.com', 'TikTok'], ['twitch.tv', 'Twitch'], ['vimeo.com', 'Vimeo'],
+          ['behance.net', 'Behance'], ['github.com', 'GitHub'],
+        ];
+        link.textContent = platforms.find(([domain]) => host === domain || host.endsWith('.' + domain))?.[1] || host;
+        item.append(link);
+        return [item];
       }));
       const history = byId('public-profile-history');
       history.hidden = !profile.verifiedActivity.length;

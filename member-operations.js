@@ -27,9 +27,8 @@
   }
 
   function task(parent, label, callback) {
-    const note = el('p');
+    const note = el('p', null, 'platform-status');
     note.setAttribute('role', 'status');
-    parent.append(note);
     const run = async (button, values) => {
       if (button.disabled) return;
       button.disabled = true;
@@ -42,7 +41,12 @@
         button.disabled = false;
       }
     };
-    return label ? formFor(parent, label, run) : run;
+    if (!label) {
+      parent.append(note);
+      return run;
+    }
+    const { form, finish } = formFor(parent, label, run);
+    return { form, finish() { finish(); form.append(note); } };
   }
 
   function useValue(form, title, name, value, options = null, type = 'text', required = true) {
@@ -66,7 +70,16 @@
     const card = el('article', null, 'platform-card');
     card.append(el('p', (hosted ? '' : 'LOCAL PREVIEW · ') + pretty(event.status), 'kicker'));
     card.append(el('h3', event.name), el('p', event.description));
-    if (event.startsAt) card.append(el('p', 'Starts ' + event.startsAt.replace('T', ' ').replace(/:00(?:\.000)?Z$/, ' UTC')));
+    const starts = new Date(event.startsAt || '');
+    if (!Number.isNaN(starts.getTime())) {
+      const time = el('time', new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+      }).format(starts) + ' UTC');
+      time.dateTime = starts.toISOString();
+      const schedule = el('p', 'Starts ');
+      schedule.append(time);
+      card.append(schedule);
+    }
     if (event.rules) card.append(el('p', event.rules));
     if (event.format && event.format !== 'open') card.append(el('p', 'Format: ' + event.format));
     if (['live', 'completed'].includes(event.status)) {
@@ -113,7 +126,6 @@
       email.maxLength = 254;
       if (artistApplication) {
         form.append(el('p', 'Artists need Discord and Instagram. EXM staff verify Discord readiness before approval.'));
-        form.append(el('p', 'Join any voice channel you can access and check your microphone and camera. If you need help, DM EXCLUSIVEMEMBRS. Staff confirm readiness before approval.'));
         appendLink(form, 'https://discord.gg/8dZNXNr62r', 'Join the EXM Discord');
         field(form, 'Discord username', 'discord').maxLength = 37;
         field(form, 'Instagram handle or profile link', 'instagram').maxLength = 500;

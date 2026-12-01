@@ -245,5 +245,13 @@
 .calendar-group { margin-block: 1rem 1.5rem; }
 .calendar-group h2 { margin-bottom: .4rem; font-size: clamp(1.45rem, 4vw, 2rem); }
 .calendar-group .events-result { border-radius: var(--platform-radius); }
+.event-calendar-list .events-result > .platform-card { margin: 0 .65rem .65rem; }
+.event-calendar-list .platform-card > p:empty:not([role]) { display: none; }
+.event-calendar-list .platform-card > .kicker { margin-block-start: 0; }
+.event-calendar-list time { font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .event-calendar-list .events-result > .platform-card { padding: .8rem; }
+  .events-nav { column-gap: .85rem; }
+}
 .event-calendar-list:not(:empty) { display: grid; gap: .5rem; margin-block-start: .5rem; }
 .event-calendar-list .platform-card { margin-block-start: .5rem; }

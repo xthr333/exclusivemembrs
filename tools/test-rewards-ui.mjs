@@ -15,6 +15,7 @@ let releaseProfile;
 let releaseRedemption;
 let redemptionRequests = 0;
 let redeemed = false;
+let equipped = false;
 const profileResponse = new Promise(resolve => { releaseProfile = resolve; });
 const redemptionResponse = new Promise(resolve => { releaseRedemption = resolve; });
 
@@ -25,7 +26,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/api/platform/rewards') {
-      return route.fulfill({ json: { points: redeemed ? 10 : 25, items: [{ ...item, owned: redeemed }] } });
+      return route.fulfill({ json: { points: redeemed ? 10 : 25, items: [{ ...item, owned: redeemed, equipped }] } });
     }
     if (url.pathname === '/api/members/session') {
       await profileResponse;
@@ -36,6 +37,10 @@ try {
       await redemptionResponse;
       redeemed = true;
       return route.fulfill({ json: { ok: true, points: 10 } });
+    }
+    if (url.pathname === '/api/platform/equip') {
+      equipped = true;
+      return route.fulfill({ json: { ok: true } });
     }
     return route.fulfill({ path: resolve(root, '.' + url.pathname) });
   });
@@ -59,9 +64,12 @@ try {
   assert.equal(await redeem.isEnabled(), false);
   releaseRedemption();
   await page.getByText('10 Rewards Points available').waitFor();
-  await page.getByRole('button', { name: 'Equip', exact: true }).waitFor();
+  const equip = page.getByRole('button', { name: 'Equip', exact: true });
+  await equip.focus();
+  await equip.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Unequip');
   assert.equal(redemptionRequests, 1);
-  console.log('PASS: the Rewards Shop loads before optional profile data, and pending redemption stays disabled across filtering and preview updates.');
+  console.log('PASS: Rewards loads before optional profile data, prevents repeated redemption during filtering, and restores keyboard focus after equipping.');
 } finally {
   releaseProfile();
   releaseRedemption();

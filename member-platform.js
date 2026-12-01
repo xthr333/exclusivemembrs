@@ -159,13 +159,14 @@
 
   async function mutate(button, path, payload, message) {
     if (button.disabled) return false;
+    const viewRequest = requestNumber;
     button.disabled = true;
     try {
       await api(path, payload);
-      await load(message);
+      if (viewRequest === requestNumber) await load(message);
       return true;
     } catch (error) {
-      status.textContent = error.message;
+      if (viewRequest === requestNumber) status.textContent = error.message;
       return false;
     } finally {
       if (button.isConnected && button.id !== 'daily-check-in' && !button.dataset.rewardAction) button.disabled = false;
@@ -269,6 +270,8 @@
   function rewardButton(item, label, action, message, insufficient = false) {
     const button = actionButton(label, async button => {
       if (button.disabled || pendingRewards.has(item.slug)) return;
+      const restoreFocus = document.activeElement === button;
+      const startHash = location.hash;
       pendingRewards.add(item.slug);
       try {
         await mutate(button, action, { reward: item.slug }, message);
@@ -277,6 +280,8 @@
         for (const visible of byId('rewards').querySelectorAll('[data-reward-action]')) {
           if (visible.dataset.rewardAction === item.slug) {
             visible.disabled = visible.dataset.insufficientBalance === 'true';
+            if (restoreFocus && startHash === location.hash && document.activeElement === document.body &&
+                !visible.disabled && visible.getClientRects().length) visible.focus();
           }
         }
       }
@@ -338,7 +343,7 @@
   }
 
   function field(form, label, name, options, type = 'text') {
-    const wrapper = el('label', label);
+    const wrapper = el('label', label, type === 'checkbox' ? 'hub-checkbox' : null);
     const input = el(options ? 'select' : 'input');
     input.name = name;
     if (options) {
@@ -356,7 +361,8 @@
       }
     }
     input.required = true;
-    wrapper.append(input);
+    if (type === 'checkbox') wrapper.prepend(input);
+    else wrapper.append(input);
     form.append(wrapper);
     return input;
   }

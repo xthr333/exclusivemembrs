@@ -80,6 +80,9 @@ try {
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   assert.equal(await menu.evaluate(node => node === document.activeElement), true);
   await menu.click();
+  await page.getByRole('link', { name: 'Explore Events', exact: true }).focus();
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'The mobile menu closes as focus leaves navigation.');
+  await menu.click();
   await navEvents.click();
   await page.waitForURL(origin + '/events.html');
   await page.goBack();
@@ -185,7 +188,8 @@ try {
     const eventID = 'f588fed2-2af3-41fc-9d3d-79751f0dcd99';
     const eventPayload = [
       { id: eventID, name: 'Fixture community stream', status: 'live', stream: 'https://example.test/live' },
-      { id: 'scheduled-fixture', name: 'Fixture meetup', status: 'scheduled', rsvp: 'https://example.test/rsvp' },
+      { id: 'scheduled-fixture', name: 'Fixture meetup', status: 'registration_open',
+        startsAt: '2026-11-29T18:00:00.000Z', applicationMode: 'artist', rsvp: 'https://example.test/rsvp' },
       { id: 'completed-fixture', name: 'Fixture game night', status: 'completed', replay: 'https://example.test/replay' },
       { id: 'draft-fixture', name: 'Fixture draft', status: 'draft' },
     ];
@@ -196,6 +200,21 @@ try {
     assert.equal(await live.locator('details').getAttribute('open'), '', 'Native event deep links open the details.');
     assert.equal(await live.locator('[data-calendar-empty]').isVisible(), false);
     await calendar.locator('[data-calendar-group="upcoming"]').getByText('Fixture meetup', { exact: false }).first().waitFor();
+    await calendar.getByText('Fixture meetup · registration open', { exact: true }).click();
+    const application = calendar.locator('#event-scheduled-fixture form');
+    assert.equal(await calendar.locator('#event-scheduled-fixture time').getAttribute('datetime'), '2026-11-29T18:00:00.000Z');
+    await application.getByLabel('Test display name').fill('Fixture Artist');
+    await application.getByLabel('Synthetic contact ending in .test').fill('artist@example.test');
+    await application.getByLabel('Discord username').fill('fixtureartist');
+    await application.getByLabel('Instagram handle or profile link').fill('fixtureartist');
+    await application.getByLabel('Public music link').fill('https://example.test/music');
+    for (const checkbox of await application.getByRole('checkbox').all()) await checkbox.check();
+    assert.ok((await application.getByRole('checkbox').first().boundingBox()).height < 24);
+    await page.route('**/api/platform/apply', route => route.fulfill({ status: 400, json: { error: 'Check your contact details.' } }));
+    await application.getByRole('button', { name: 'Submit test application' }).click();
+    await application.getByRole('status').getByText('Check your contact details.').waitFor();
+    assert.equal(await application.getByLabel('Test display name').inputValue(), 'Fixture Artist');
+    await page.unroute('**/api/platform/apply');
     await calendar.locator('[data-calendar-group="past"]').getByText('Fixture game night', { exact: false }).first().waitFor();
     assert.equal(await calendar.getByText('Fixture draft', { exact: false }).count(), 0);
     await page.unroute('**/api/platform/events');
@@ -294,7 +313,7 @@ try {
     const longName = 'LocalArtist'.repeat(5);
     await profile.route('**/api/members/public-profile?**', route => route.fulfill({ json: { profile: {
       username: 'local-artist', displayName: longName, bio: 'Local profile', creativeRoles: [],
-      verifiedActivity: [], links: [], staffRoles: [], followers: 0, following: 0,
+      verifiedActivity: [], links: ['invalid legacy link', 'https://portfolio.example.com/work'], staffRoles: [], followers: 0, following: 0,
     } } }));
     const progress = { level: 2, rank: 'New Member', xp: 125, nextLevelXp: 200, levelFloor: 100 };
     let request = 0;
@@ -310,6 +329,9 @@ try {
     const name = profile.getByRole('heading', { name: longName, exact: true });
     const retryProgress = profile.getByRole('button', { name: 'Retry profile progress' });
     await name.waitFor();
+    assert.equal(await profile.locator('#public-profile-links li').count(), 1);
+    assert.equal(await profile.getByRole('link', { name: 'portfolio.example.com' }).getAttribute('href'),
+      'https://portfolio.example.com/work');
     await retryProgress.focus();
     await profile.keyboard.press('Enter');
     await profile.getByRole('progressbar', { name: 'Progress to level 3' }).waitFor();
