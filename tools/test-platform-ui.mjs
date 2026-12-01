@@ -46,6 +46,17 @@ try {
     }
   }
 
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(origin + '/1ilriskk.html');
+    const soundCloud = page.getByRole('link', { name: /SoundCloud/i });
+    await soundCloud.waitFor();
+    assert.equal(await soundCloud.getAttribute('href'), 'https://on.soundcloud.com/UohLK1Nt8vN4DCNagg');
+    assert.equal(await page.getByRole('link', { name: /Instagram/i }).first().getAttribute('href'),
+      'https://www.instagram.com/riskianoo');
+    assert.equal(await page.getByRole('link', { name: /SongWars champion/i }).getAttribute('href'),
+      'hall-of-fame.html#season-iii');
+  }
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(origin + '/updates.html');
   await page.getByRole('heading', { name: 'Announcements', level: 1 }).waitFor();
