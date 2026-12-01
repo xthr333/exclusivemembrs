@@ -31,14 +31,18 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     accountParams.get('oauth-test') === '1';
   const nextView = accountParams.get('next');
   const signupRehearsal = window.EXMSignupRehearsal === true && accountParams.get('signup') === 'rehearsal';
-  const rewardsDestination = 'member-hub.html#' + (nextView === 'inventory' ? 'inventory' : 'rewards');
-  const returnToRewards = window.EXMHostedMode !== 'events' &&
-    ['rewards', 'inventory'].includes(nextView);
-  const memberDestination = returnToRewards ? rewardsDestination : 'member-hub.html#dashboard';
+  const destinations = {
+    rewards: ['member-hub.html#rewards', 'Continue to Rewards Shop'],
+    inventory: ['member-hub.html#inventory', 'Continue to Inventory'],
+    claim: ['claim.html#roster-claim-accept', 'Continue to Claim Invitation'],
+  };
+  const returnToFlow = window.EXMHostedMode !== 'events' && Object.hasOwn(destinations, nextView);
+  const [memberDestination, continueLabel] = returnToFlow
+    ? destinations[nextView] : ['member-hub.html#dashboard', 'Continue to Dashboard'];
   const continueToMemberHub = byId('account-continue-rewards');
-  if (returnToRewards) {
-    continueToMemberHub.href = rewardsDestination;
-    continueToMemberHub.textContent = nextView === 'inventory' ? 'Continue to Inventory' : 'Continue to Rewards Shop';
+  if (returnToFlow) {
+    continueToMemberHub.href = memberDestination;
+    continueToMemberHub.textContent = continueLabel;
   }
   const photo = byId('profile-photo');
   const camera = byId('profile-camera');
@@ -248,7 +252,7 @@ import { normalizeProfileLink, profileLinkError } from './profile-links.js';
     }
     if (code !== 200 || !data.profile) throw new Error('Member API unavailable');
     const editorAnchor = ['#edit-profile', '#profile-visibility'].includes(location.hash);
-    if (returnToRewards || !editorAnchor) {
+    if (returnToFlow || !editorAnchor) {
       if (codes.hidden) {
         location.replace(memberDestination);
         return;

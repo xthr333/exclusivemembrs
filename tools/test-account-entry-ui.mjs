@@ -168,6 +168,19 @@ try {
   assert.equal(await events.page.locator('#member-recover').isVisible(), false);
   await events.page.close();
 
+  const { page: claimAccount } = await openAccount({ query: '?next=claim#sign-in' });
+  await claimAccount.locator('#login-email').fill(inbox);
+  await claimAccount.locator('#login-password').fill('A local test password');
+  await claimAccount.locator('#member-login button[type="submit"]').click();
+  await claimAccount.locator('#member-codes').getByText('local-test-recovery-code').waitFor();
+  const resumeClaim = claimAccount.getByRole('link', { name: 'Continue to Claim Invitation' });
+  assert.equal(await resumeClaim.getAttribute('href'), 'claim.html#roster-claim-accept');
+  await resumeClaim.click();
+  await claimAccount.waitForURL(origin + '/claim.html#roster-claim-accept');
+  await claimAccount.goto(origin + '/account.html?next=claim#sign-in');
+  await claimAccount.waitForURL(origin + '/claim.html#roster-claim-accept');
+  await claimAccount.close();
+
   const privateSignup = await openAccount({ query: '?signup=rehearsal&next=inventory', rehearsal: true });
   const privatePage = privateSignup.page;
   const start = privatePage.locator('#public-signup-start');
